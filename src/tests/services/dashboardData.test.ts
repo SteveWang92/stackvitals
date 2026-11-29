@@ -17,6 +17,7 @@ interface MockQuery<T> extends PromiseLike<{ data: T[]; error: null }> {
   limit: (...args: unknown[]) => MockQuery<T>;
   in: (...args: unknown[]) => MockQuery<T>;
   gte: (...args: unknown[]) => MockQuery<T>;
+  range: (from: number, to: number) => MockQuery<T>;
 }
 
 /**
@@ -24,12 +25,12 @@ interface MockQuery<T> extends PromiseLike<{ data: T[]; error: null }> {
  * actually apply filters would mean reimplementing PostgREST; instead, assert the filter
  * argument here and test the row-shaping logic against the exported pure helpers.
  */
-function query<T>(table: TableName, data: T[], calls: RecordedCall[]): MockQuery<T> {
+function query<T>(table: TableName, data: T[], calls: RecordedCall[], maxRows: number): MockQuery<T> {
   const record =
     (method: string) =>
     (...args: unknown[]) => {
       calls.push({ table, method, args });
-      return query(table, data, calls);
+      return query(table, data, calls, maxRows);
     };
 
   return {
@@ -39,16 +40,22 @@ function query<T>(table: TableName, data: T[], calls: RecordedCall[]): MockQuery
     limit: record('limit'),
     in: record('in'),
     gte: record('gte'),
+    // The one builder that changes the data, since paging stops on an empty page. It also
+    // applies the server's max_rows cap, as PostgREST does.
+    range: (from, to) => {
+      calls.push({ table, method: 'range', args: [from, to] });
+      return query(table, data.slice(from, Math.min(to + 1, from + maxRows)), calls, maxRows);
+    },
     then: (resolve, reject) => Promise.resolve({ data, error: null }).then(resolve, reject),
   };
 }
 
-function createClient(rows: Record<TableName, unknown[]>) {
+function createClient(rows: Record<TableName, unknown[]>, maxRows = 1000) {
   const calls: RecordedCall[] = [];
 
   return {
     calls,
-    from: (tableName: TableName) => query(tableName, rows[tableName] ?? [], calls),
+    from: (tableName: TableName) => query(tableName, rows[tableName] ?? [], calls, maxRows),
   };
 }
 
@@ -218,6 +225,42 @@ describe('fetchDashboardData', () => {
     const data = await fetchDashboardData(client as never);
 
     expect(data.lastMonthCostUsd).toBe(2.91);
+  });
+
+  it('reads every cost reading of the previous and current billing period, past one page', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-06-29T12:00:00.000Z'));
+
+    const reading = (serviceName: string, amountUsd: number) => ({
+      project_id: null,
+      service_name: serviceName,
+      period_start: '2026-06-01',
+      period_end: '2026-06-30',
+      amount_usd: amountUsd,
+      metadata: {},
+      collected_at: '2026-06-28T12:00:00.000Z',
+      providers: { key: 'aws', name: 'AWS' },
+    });
+    const rows = {
+      projects: [],
+      resources: [],
+      metric_snapshots: [],
+      // 1,200 distinct lines: more than one PostgREST page holds.
+      cost_snapshots: Array.from({ length: 1200 }, (_, index) => reading(`Service ${index}`, 1)),
+      health_checks: [],
+      collector_runs: [],
+    };
+    const client = createClient(rows);
+
+    const data = await fetchDashboardData(client as never);
+
+    expect(data.costs).toHaveLength(1200);
+    expect(client.calls).toContainEqual({ table: 'cost_snapshots', method: 'gte', args: ['period_start', '2026-05-01'] });
+
+    // A server whose max_rows is below the page size still yields every reading.
+    const capped = createClient(rows, 500);
+
+    expect((await fetchDashboardData(capped as never)).costs).toHaveLength(1200);
   });
 
   it('lists a provider known only from resources, but does not claim it is healthy', async () => {

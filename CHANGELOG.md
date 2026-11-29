@@ -9,6 +9,19 @@ below as its notes.
 
 ## [Unreleased]
 
+## [1.10.0] - 2026-11-29
+
+### Changed
+
+- Cloudflare Pages builds allow a custom-domain or self-hosted `VITE_SUPABASE_URL` in the CSP. On
+  Amplify, run `npm run headers` with that URL set, commit `customHttp.yml`, and set the
+  `VITE_SUPABASE_URL` repository variable for CI.
+
+### Fixed
+
+- The daily spend chart and last-month total cover the whole billing period on large fleets.
+- Domains removed from the collector config leave the Domains tab on the next collector run.
+
 ## [1.9.0] - 2026-10-20
 
 ### Changed
@@ -274,7 +287,8 @@ source projects.
   to the GitHub Actions job summary.
 - Self-hosting guide and contributing guide (including how to add a new adapter).
 
-[Unreleased]: https://github.com/SteveWang92/stackvitals/compare/v1.9.0...HEAD
+[Unreleased]: https://github.com/SteveWang92/stackvitals/compare/v1.10.0...HEAD
+[1.10.0]: https://github.com/SteveWang92/stackvitals/compare/v1.9.0...v1.10.0
 [1.9.0]: https://github.com/SteveWang92/stackvitals/compare/v1.8.0...v1.9.0
 [1.8.0]: https://github.com/SteveWang92/stackvitals/compare/v1.7.11...v1.8.0
 [1.7.11]: https://github.com/SteveWang92/stackvitals/compare/v1.7.10...v1.7.11
