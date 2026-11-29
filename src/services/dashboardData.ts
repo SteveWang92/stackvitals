@@ -52,22 +52,26 @@ async function selectRows<T>(query: PromiseLike<{ data: T[] | null; error: { mes
   return data ?? [];
 }
 
-// PostgREST's default max_rows: a single request never returns more, whatever its limit.
+// PostgREST's default max_rows. A server configured lower returns shorter pages.
 const PAGE_SIZE = 1000;
 
-/** Every row a query matches, read in PAGE_SIZE pages until one comes back short. */
+/**
+ * Every row a query matches, read page by page until one comes back empty. A short page is not
+ * the end, since the server's max_rows may cap each page below PAGE_SIZE.
+ */
 async function selectAllRows<T>(
   page: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: { message: string } | null }>,
 ): Promise<T[]> {
   const rows: T[] = [];
 
-  for (let from = 0; ; from += PAGE_SIZE) {
-    const batch = await selectRows(page(from, from + PAGE_SIZE - 1));
-    rows.push(...batch);
+  for (;;) {
+    const batch = await selectRows(page(rows.length, rows.length + PAGE_SIZE - 1));
 
-    if (batch.length < PAGE_SIZE) {
+    if (batch.length === 0) {
       return rows;
     }
+
+    rows.push(...batch);
   }
 }
 

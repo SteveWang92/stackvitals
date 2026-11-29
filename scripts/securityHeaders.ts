@@ -37,7 +37,8 @@ export function securityHeaders(supabaseUrl: string | undefined): Array<[name: s
     "base-uri 'self'",
     "object-src 'none'",
     "form-action 'self'",
-    'upgrade-insecure-requests',
+    // The browser would rewrite an http:// Supabase origin to https://, which it does not serve.
+    ...(supabaseUrl && new URL(supabaseUrl).protocol === 'http:' ? [] : ['upgrade-insecure-requests']),
   ].join('; ');
 
   return [

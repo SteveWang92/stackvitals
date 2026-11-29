@@ -1,7 +1,8 @@
 /**
  * Snapshot tables are append-only, so without a retention pass they grow forever. Nothing
- * ever reads far back: the dashboard's widest query is a 30-day history window, and every
- * other read is a newest-first `limit(N)`. Rows past the retention window are pure storage
+ * ever reads far back: the dashboard's widest queries are a 30-day history window and the cost
+ * read from the start of the previous month, and every other read is a newest-first `limit(N)`.
+ * Rows past the retention window are pure storage
  * cost on a free-tier database.
  *
  * Pruning runs at the end of a collector run rather than on a database schedule, so it needs

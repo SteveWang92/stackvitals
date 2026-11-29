@@ -14,7 +14,8 @@ below as its notes.
 ### Changed
 
 - Cloudflare Pages builds allow a custom-domain or self-hosted `VITE_SUPABASE_URL` in the CSP. On
-  Amplify, run `npm run headers` with that URL set and commit `customHttp.yml`.
+  Amplify, run `npm run headers` with that URL set, commit `customHttp.yml`, and set the
+  `VITE_SUPABASE_URL` repository variable for CI.
 
 ### Fixed
 

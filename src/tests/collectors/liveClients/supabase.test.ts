@@ -176,6 +176,8 @@ describe('createLiveSupabaseCollectorRunClient', () => {
       [
         { provider: 'cloudflare', projectSlug: 'site', domains: ['site.example'] },
         { provider: 'cloudflare', domains: ['shared.example'] },
+        // A hand-edited provider the collector skips does not keep its old rows listed.
+        { provider: 'cloudfare' as 'cloudflare', projectSlug: 'site', domains: ['old.example'] },
       ],
     );
 

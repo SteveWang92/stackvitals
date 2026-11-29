@@ -298,8 +298,9 @@ yourself. Both files come from `scripts/securityHeaders.ts`. The policy's `conne
 allows `https://*.supabase.co` and `wss://*.supabase.co`, and adds the origin of
 `VITE_SUPABASE_URL` when it is a Supabase custom domain or self-hosted Supabase. Cloudflare Pages
 derives it at build time. Amplify reads `customHttp.yml` from the repository, so with such a URL
-run `VITE_SUPABASE_URL=<url> npm run headers`, commit the file, and set the same
-`VITE_SUPABASE_URL` for CI, whose `headers:check` step fails on a stale file. Optional first
+run `VITE_SUPABASE_URL=<url> npm run headers`, commit the file, and set the same URL as the
+`VITE_SUPABASE_URL` repository variable (Settings → Secrets and variables → Actions → Variables)
+for CI, whose `headers:check` step fails on a stale file. Optional first
 layer: most hosts offer branch-level access control/password protection; keep Supabase Auth and
 RLS regardless.
 

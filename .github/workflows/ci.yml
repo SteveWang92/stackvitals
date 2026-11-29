@@ -76,6 +76,8 @@ jobs:
 
       - name: Security headers
         id: headers
+        env:
+          VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
         run: npm run headers:check
 
       - name: Build

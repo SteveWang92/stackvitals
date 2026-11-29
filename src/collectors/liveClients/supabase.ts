@@ -184,7 +184,10 @@ export function createLiveSupabaseConfiguredInventoryClient(url: string, secretK
         );
         const slugById = new Map(projects.map((project) => [project.id, project.slug]));
         const configured = new Set(
-          configuredDomains.flatMap((group) => group.domains.map((domain) => domainOwnerKey(group.projectSlug ?? null, domain))),
+          configuredDomains
+            // Groups with another provider are skipped by the collector, so their rows are stale too.
+            .filter((group) => group.provider === 'cloudflare')
+            .flatMap((group) => group.domains.map((domain) => domainOwnerKey(group.projectSlug ?? null, domain))),
         );
         const staleIds = domainResources
           .filter((resource) => {
