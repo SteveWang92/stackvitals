@@ -9,6 +9,10 @@ below as its notes.
 
 ## [Unreleased]
 
+### Security
+
+- Development tooling uses cross-spawn 7.1.2.
+
 ## [1.10.1] - 2026-12-09
 
 ### Fixed
