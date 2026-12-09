@@ -345,7 +345,7 @@ if (hubWrite) {
 // when a cron run fails, so a non-zero exit is the whole delivery mechanism — no webhook,
 // no always-on service. Snapshots are already recorded by this point, so failing here
 // costs no data.
-const failures = collectRunFailures(summary, { selfRepository: process.env.GITHUB_REPOSITORY });
+const failures = collectRunFailures(summary);
 
 if (failures.length > 0) {
   console.error(formatRunFailures(failures));

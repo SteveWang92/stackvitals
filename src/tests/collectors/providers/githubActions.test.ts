@@ -228,6 +228,55 @@ describe('collectGitHubActionsUsage', () => {
     );
   });
 
+  it('ignores GitHub-managed dynamic runs such as failed Dependabot updates', async () => {
+    const client = createClient({
+      listWorkflowRuns: vi.fn().mockResolvedValue([
+        {
+          id: 104,
+          workflowId: 12,
+          workflowName: 'Dependabot Updates',
+          status: 'completed',
+          conclusion: 'failure',
+          event: 'dynamic',
+          branch: 'main',
+          runStartedAt: '2026-06-29T12:00:00.000Z',
+          updatedAt: '2026-06-29T12:02:00.000Z',
+        },
+        {
+          id: 101,
+          workflowId: 11,
+          workflowName: 'Collect project status',
+          status: 'completed',
+          conclusion: 'success',
+          event: 'schedule',
+          branch: 'main',
+          runStartedAt: '2026-06-28T15:17:00.000Z',
+          updatedAt: '2026-06-28T15:19:00.000Z',
+        },
+      ]),
+    });
+
+    const result = await collectGitHubActionsUsage([{ projectSlug: 'status_hub', owner: 'example', repo: 'status-hub' }], {
+      client,
+      now: new Date('2026-06-30T00:00:00.000Z'),
+      lookbackDays: 7,
+      runLimit: 25,
+    });
+
+    expect(result.status).toBe('success');
+    expect(result.metrics).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ metricKey: 'github_actions_recent_run_count', metricValue: 1 }),
+        expect.objectContaining({ metricKey: 'github_actions_recent_failure_count', metricValue: 0, status: 'healthy' }),
+        expect.objectContaining({
+          metricKey: 'github_actions_latest_run_status',
+          status: 'healthy',
+          metadata: expect.objectContaining({ workflowName: 'Collect project status' }),
+        }),
+      ]),
+    );
+  });
+
   it('reports deploy status from the latest completed run of the configured deploy workflow', async () => {
     const client = createClient({
       listWorkflowRunsForWorkflow: vi.fn().mockResolvedValue([

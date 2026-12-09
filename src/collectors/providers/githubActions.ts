@@ -265,7 +265,11 @@ export async function collectGitHubActionsUsage(
   await Promise.all(
     targets.map(async (target) => {
       try {
-        const runs = await options.client.listWorkflowRuns({ owner: target.owner, repo: target.repo, since, limit });
+        // GitHub-managed "dynamic" runs (Dependabot updates, CodeQL default setup) are not the
+        // repository's own workflows; their failures surface as GitHub alerts, not CI health.
+        const runs = (await options.client.listWorkflowRuns({ owner: target.owner, repo: target.repo, since, limit })).filter(
+          (run) => run.event !== 'dynamic',
+        );
 
         let deployRuns: GitHubWorkflowRun[] | null | undefined;
         if (target.deployWorkflow) {

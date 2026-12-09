@@ -9,6 +9,13 @@ below as its notes.
 
 ## [Unreleased]
 
+## [1.10.1] - 2026-12-09
+
+### Fixed
+
+- Failed Dependabot and CodeQL default-setup runs no longer mark a project's GitHub Actions as failed.
+- Failed GitHub Actions runs in monitored repositories no longer fail the collector workflow.
+
 ## [1.10.0] - 2026-11-29
 
 ### Changed
@@ -287,7 +294,8 @@ source projects.
   to the GitHub Actions job summary.
 - Self-hosting guide and contributing guide (including how to add a new adapter).
 
-[Unreleased]: https://github.com/SteveWang92/stackvitals/compare/v1.10.0...HEAD
+[Unreleased]: https://github.com/SteveWang92/stackvitals/compare/v1.10.1...HEAD
+[1.10.1]: https://github.com/SteveWang92/stackvitals/compare/v1.10.0...v1.10.1
 [1.10.0]: https://github.com/SteveWang92/stackvitals/compare/v1.9.0...v1.10.0
 [1.9.0]: https://github.com/SteveWang92/stackvitals/compare/v1.8.0...v1.9.0
 [1.8.0]: https://github.com/SteveWang92/stackvitals/compare/v1.7.11...v1.8.0

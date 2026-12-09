@@ -74,13 +74,13 @@ describe('collectRunFailures', () => {
           errors: [{ projectSlug: 'demo', message: 'Resend API request failed with 401', retryable: true }],
         }),
         result({
-          provider: 'github',
+          provider: 'amplify',
           status: 'partial_success',
           metrics: [
             {
-              provider: 'github',
+              provider: 'amplify',
               projectSlug: 'demo',
-              metricKey: 'github_actions_latest_run_status',
+              metricKey: 'amplify_branch_available',
               status: 'failed',
               collectedAt: '2026-07-30T00:00:00.000Z',
             },
@@ -103,17 +103,12 @@ describe('collectRunFailures', () => {
 
     expect(failures).toEqual([
       { provider: 'resend', projectSlug: 'demo', kind: 'error', detail: 'Resend API request failed with 401' },
-      {
-        provider: 'github',
-        projectSlug: 'demo',
-        kind: 'metric',
-        detail: 'github_actions_latest_run_status reported failed.',
-      },
+      { provider: 'amplify', projectSlug: 'demo', kind: 'metric', detail: 'amplify_branch_available reported failed.' },
       { provider: 'http', projectSlug: 'demo', kind: 'health_check', detail: 'https://demo.example returned 503.' },
     ]);
   });
 
-  it('does not fail the run on GitHub metrics about the repository the collector runs in', () => {
+  it('does not fail the run on failed GitHub Actions metrics but still fails on GitHub collection errors', () => {
     const failures = collectRunFailures(
       summary([
         result({
@@ -121,35 +116,19 @@ describe('collectRunFailures', () => {
           status: 'partial_success',
           metrics: [
             {
-              projectSlug: 'hub',
-              provider: 'github',
-              metricKey: 'github_actions_latest_run_status',
-              status: 'failed',
-              metadata: { repository: 'owner/hub' },
-              collectedAt: '2026-07-30T00:00:00.000Z',
-            },
-            {
               projectSlug: 'demo',
               provider: 'github',
               metricKey: 'github_actions_latest_run_status',
               status: 'failed',
-              metadata: { repository: 'owner/demo' },
               collectedAt: '2026-07-30T00:00:00.000Z',
             },
           ],
+          errors: [{ projectSlug: 'other', message: 'GitHub API request failed with 404', retryable: true }],
         }),
       ]),
-      { selfRepository: 'owner/hub' },
     );
 
-    expect(failures).toEqual([
-      {
-        provider: 'github',
-        projectSlug: 'demo',
-        kind: 'metric',
-        detail: 'github_actions_latest_run_status reported failed.',
-      },
-    ]);
+    expect(failures).toEqual([{ provider: 'github', projectSlug: 'other', kind: 'error', detail: 'GitHub API request failed with 404' }]);
   });
 
   it('prefers a health check error message over the synthesised detail', () => {
