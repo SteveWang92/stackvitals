@@ -9,6 +9,12 @@ below as its notes.
 
 ## [Unreleased]
 
+## [1.10.2] - 2026-12-09
+
+### Security
+
+- Development tooling uses cross-spawn 7.1.2.
+
 ## [1.10.1] - 2026-12-09
 
 ### Fixed
@@ -294,7 +300,8 @@ source projects.
   to the GitHub Actions job summary.
 - Self-hosting guide and contributing guide (including how to add a new adapter).
 
-[Unreleased]: https://github.com/SteveWang92/stackvitals/compare/v1.10.1...HEAD
+[Unreleased]: https://github.com/SteveWang92/stackvitals/compare/v1.10.2...HEAD
+[1.10.2]: https://github.com/SteveWang92/stackvitals/compare/v1.10.1...v1.10.2
 [1.10.1]: https://github.com/SteveWang92/stackvitals/compare/v1.10.0...v1.10.1
 [1.10.0]: https://github.com/SteveWang92/stackvitals/compare/v1.9.0...v1.10.0
 [1.9.0]: https://github.com/SteveWang92/stackvitals/compare/v1.8.0...v1.9.0
