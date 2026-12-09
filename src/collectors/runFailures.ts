@@ -18,11 +18,13 @@ export interface RunFailure {
  * so warnings are deliberately excluded here. They still appear in the dashboard's attention
  * panel and in the step summary.
  *
- * GitHub Actions metrics never fail the run either. GitHub already emails the owner about a
- * failed workflow run they triggered or scheduled, so failing the collector on it would send
- * the same alert twice, and the collector's own failed runs would then show up as failures in
- * its own repository's GitHub Actions metrics. An adapter error from the GitHub collector is
- * a collection failure and still fails the run.
+ * GitHub Actions metrics never fail the run either. GitHub already emails whoever triggered a
+ * failed workflow run (or last edited a scheduled one), so failing the collector on it would
+ * send the owner the same alert twice, and the collector's own failed runs would then show up
+ * as failures in its own repository's GitHub Actions metrics. Failures in runs the owner did
+ * not trigger, such as Dependabot pull request checks, therefore surface only on the
+ * dashboard. An adapter error from the GitHub collector is a collection failure and still
+ * fails the run.
  */
 export function collectRunFailures(summary: CollectorRunSummary): RunFailure[] {
   return summary.results.flatMap((result) => [

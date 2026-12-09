@@ -193,9 +193,10 @@ thrown — the run's data is already stored, and housekeeping should not fail a 
 Alerting reuses the scheduler rather than adding a delivery service: the collector process exits
 non-zero when a run contains a hard failure (an adapter error, a `failed` metric, or a `failed`
 health check), which fails the scheduled workflow run and triggers GitHub's own failed-workflow
-email. Failed GitHub Actions metrics do not fail the run: GitHub already emails the owner about
-their own failed workflow runs, and counting them would also turn the collector's own repository
-red through its failed collector runs. Warning-level results deliberately do not fail the run —
+email. Failed GitHub Actions metrics do not fail the run: GitHub already emails whoever triggered
+a failed workflow run, and counting them would also turn the collector's own repository red
+through its failed collector runs. Failures in runs the owner did not trigger, such as Dependabot
+pull request checks, appear only on the dashboard. Warning-level results deliberately do not fail the run —
 a known warning that emails daily is an alert the owner learns to ignore — so warnings stay
 confined to the dashboard's attention panel and the workflow step summary. Snapshots are recorded
 before the exit code is set, so a failing run still stores everything it collected.
