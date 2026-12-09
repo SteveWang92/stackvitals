@@ -12,6 +12,7 @@ below as its notes.
 ### Fixed
 
 - Failed Dependabot and CodeQL default-setup runs no longer mark a project's GitHub Actions as failed.
+- Failed GitHub Actions runs in monitored repositories no longer fail the collector workflow.
 
 ## [1.10.0] - 2026-11-29
 

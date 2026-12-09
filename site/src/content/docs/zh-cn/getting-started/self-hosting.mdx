@@ -119,6 +119,8 @@ npm run build
 
 当运行中出现硬性失败（适配器错误、`failed` 指标或 `failed` 健康检查）时，`collect:status` 会以非零状态码退出。这会将定时运行标记为失败，GitHub 随即向你发送邮件（**Settings → Notifications → Actions**，启用 "Send notifications for failed workflows only"）。不需要 webhook 接收端，也不需要常驻的监控服务。
 
+失败的 GitHub Actions 指标不会让运行失败，因为 GitHub 已经会就你自己的失败工作流运行发邮件。它们仍会显示在仪表盘上。
+
 警告级别的结果刻意不会让运行失败：否则一个还有三周才过期的域名会在你修好之前每天给你发邮件。警告只出现在仪表盘的 "Needs Attention" 面板和工作流的步骤摘要中。快照在设置退出码之前就已写入，因此失败的运行仍会记录它采集到的数据。
 
 ## 7. 验证
