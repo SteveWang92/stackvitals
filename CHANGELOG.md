@@ -9,6 +9,10 @@ below as its notes.
 
 ## [Unreleased]
 
+### Fixed
+
+- Failed Dependabot and CodeQL default-setup runs no longer mark a project's GitHub Actions as failed.
+
 ## [1.10.0] - 2026-11-29
 
 ### Changed

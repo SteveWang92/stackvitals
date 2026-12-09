@@ -91,7 +91,8 @@ Requires an admin API key. Optional `apiKeyLabels` in config provide display nam
 Collects workflow run counts, latest status/conclusion, trigger type, branch, and duration
 totals. Uses the built-in `GITHUB_TOKEN` for the collector's own repo; private cross-repo
 collection needs a PAT with Actions read access. Runtime minutes are derived from run durations,
-not GitHub billing endpoints.
+not GitHub billing endpoints. GitHub-managed `dynamic` runs, such as Dependabot updates and
+CodeQL default setup, are excluded.
 
 Set `resources.githubRepository` to `owner/repo`. To use one workflow as the project's deploy
 status, set `resources.githubDeployWorkflow` to its workflow file name, such as

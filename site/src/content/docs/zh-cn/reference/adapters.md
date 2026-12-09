@@ -66,7 +66,7 @@ description: 所有支持的采集器适配器的完整参考——采集内容�
 
 ### GitHub Actions
 
-采集工作流运行次数、最新状态/结论、触发类型、分支和持续时间总计。对采集器自身的仓库使用内置的 `GITHUB_TOKEN`；私有跨仓库采集需要具有 Actions read 权限的 PAT。运行时长由运行持续时间推导，不使用 GitHub 计费端点。
+采集工作流运行次数、最新状态/结论、触发类型、分支和持续时间总计。对采集器自身的仓库使用内置的 `GITHUB_TOKEN`；私有跨仓库采集需要具有 Actions read 权限的 PAT。运行时长由运行持续时间推导，不使用 GitHub 计费端点。由 GitHub 托管的 `dynamic` 运行（例如 Dependabot 更新和 CodeQL 默认设置）不计入统计。
 
 将 `resources.githubRepository` 设置为 `owner/repo`。如需把某个工作流作为项目的部署状态，请将 `resources.githubDeployWorkflow` 设置为该工作流的文件名，例如 `deploy-site.yml`。将 `resources.githubActionsEnabled` 设置为 `false` 可停止采集已映射仓库的 GitHub 数据。
 
