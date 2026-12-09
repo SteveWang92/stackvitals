@@ -35,7 +35,7 @@ function inventory(overrides: Partial<CloudflareDomainInventory> = {}): Cloudfla
     registrarDomain: {
       domain: 'example.org',
       registrar: 'Cloudflare Registrar',
-      expiresAt: '2026-12-31T00:00:00Z',
+      expiresAt: '2099-12-31T00:00:00Z',
       autoRenew: true,
       locked: true,
     },
