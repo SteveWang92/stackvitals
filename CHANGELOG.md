@@ -9,6 +9,10 @@ below as its notes.
 
 ## [Unreleased]
 
+### Security
+
+- Development tooling and the docs site build use dependencies patched for published advisories.
+
 ## [1.10.2] - 2026-12-09
 
 ### Security
