@@ -9,6 +9,10 @@ below as its notes.
 
 ## [Unreleased]
 
+### Changed
+
+- The self-hosting guide explains how Supabase's GitHub integration applies migrations on upgrade.
+
 ## [1.12.0] - 2026-12-25
 
 ### Added

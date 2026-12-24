@@ -70,6 +70,11 @@ For an existing installation, apply every migration added since the version you 
 [database schema reference](/reference/database-schema/#migrations) lists the purpose of each
 migration, including upgrade actions that remove retired data.
 
+Apply them before the new frontend goes live, since it fails to load while a table it reads is
+missing. Supabase's GitHub integration can apply them for you: connect your fork with **Deploy to
+production** on. It runs only on a push to the production branch, so migrations merged before you
+connected wait for the next push. `supabase migration list --linked` shows what is still pending.
+
 You manually create the login user in Supabase. The app checks that signed-in user's email
 against `VITE_DASHBOARD_ALLOWED_EMAIL`, and the database checks the same email against
 `dashboard_users` through RLS. To allow more than one person in, use a comma-separated list and
