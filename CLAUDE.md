@@ -32,7 +32,7 @@ npm run collect:status   # runs ALL configured collectors via vite-node
 npm run demo:screenshots # 1080p demo screenshots via scripts/demo-screenshots/capture.mjs (VITE_DEMO_MODE, fictional data, no auth)
 
 npm run release:prep     # bump, finalize changelog, push dev, open/refresh release PR
-npm run release:reversion -- X.Y.Z  # change a prepped release's version (files left uncommitted)
+npm run release:reversion -- X.Y.Z  # change a prepped release's version and commit it; rerun prep to push
 npm run release:ship     # verify the PR can merge, then merge it, tag, GitHub release, fast-forward dev
 ```
 
