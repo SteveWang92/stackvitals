@@ -39,6 +39,18 @@ export interface CollectorCost {
   collectedAt: string;
 }
 
+/**
+ * One provider's total for one UTC day. Written over whatever an earlier run stored for that day,
+ * so an adapter reports a day only when it has seen all of it so far.
+ */
+export interface CollectorDailyMetric {
+  projectSlug?: ProjectSlug;
+  provider: ProviderKey;
+  metricKey: string;
+  day: string;
+  value: number;
+}
+
 export interface CollectorHealthCheck {
   projectSlug: ProjectSlug;
   url: string;
@@ -68,6 +80,7 @@ export interface CollectorAdapterResult {
   metrics: CollectorMetric[];
   costs: CollectorCost[];
   healthChecks: CollectorHealthCheck[];
+  dailyMetrics?: CollectorDailyMetric[];
   errors: CollectorError[];
 }
 

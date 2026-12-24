@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { collectGitHubActionsUsage, type GitHubActionsClient } from '../../../collectors/providers/githubActions';
+import { collectGitHubActionsUsage, type GitHubActionsClient, type GitHubWorkflowRun } from '../../../collectors/providers/githubActions';
 
 function createClient(overrides: Partial<GitHubActionsClient> = {}): GitHubActionsClient {
   return {
@@ -47,7 +47,6 @@ describe('collectGitHubActionsUsage', () => {
       owner: 'example',
       repo: 'status-hub',
       since: '2026-06-23T00:00:00.000Z',
-      limit: 25,
     });
     expect(result.status).toBe('partial_success');
     expect(result.summary).toBe('1/1 GitHub Actions repositories collected.');
@@ -120,6 +119,44 @@ describe('collectGitHubActionsUsage', () => {
       ]),
     );
     expect(JSON.stringify(result)).not.toContain('commit');
+  });
+
+  it('reports the runtime of each covered day, past the run limit and across re-runs', async () => {
+    const run = (runStartedAt: string, updatedAt: string, overrides: Partial<GitHubWorkflowRun> = {}): GitHubWorkflowRun => ({
+      id: 1,
+      workflowId: 10,
+      workflowName: 'CI',
+      status: 'completed',
+      conclusion: 'success',
+      event: 'push',
+      branch: 'dev',
+      runStartedAt,
+      updatedAt,
+      ...overrides,
+    });
+    const result = await collectGitHubActionsUsage([{ projectSlug: 'status_hub', owner: 'example', repo: 'status-hub' }], {
+      client: createClient({
+        listWorkflowRuns: vi.fn().mockResolvedValue([
+          run('2026-06-29T11:00:00.000Z', '2026-06-29T11:09:00.000Z', { event: 'dynamic' }),
+          run('2026-06-29T10:00:00.000Z', '2026-06-29T10:05:00.000Z', {
+            earlierAttempts: [{ runStartedAt: '2026-06-28T10:00:00.000Z', updatedAt: '2026-06-28T10:30:00.000Z' }],
+          }),
+          run('2026-06-28T09:00:00.000Z', '2026-06-28T09:02:00.000Z'),
+        ]),
+      }),
+      now: new Date('2026-06-29T12:00:00.000Z'),
+      lookbackDays: 3,
+      runLimit: 1,
+    });
+
+    // The lookback starts at noon on the 26th, so that day is left out.
+    expect(result.dailyMetrics?.map(({ day, value }) => [day, value])).toEqual([
+      ['2026-06-27', 0],
+      ['2026-06-28', 32],
+      ['2026-06-29', 5],
+    ]);
+    // The limit still bounds the recent counts, and GitHub-managed runs do not use it up.
+    expect(result.metrics.find((metric) => metric.metricKey === 'github_actions_recent_run_count')?.metricValue).toBe(1);
   });
 
   it('keeps repositories with no recent runs informational', async () => {

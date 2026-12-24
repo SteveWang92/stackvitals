@@ -42,6 +42,7 @@ const result: CollectorAdapterResult = {
       checkedAt: '2026-06-27T00:00:01.000Z',
     },
   ],
+  dailyMetrics: [{ projectSlug: 'acme_site', provider: 'http', metricKey: 'example_minutes', day: '2026-06-27', value: 4 }],
   errors: [],
 };
 
@@ -53,6 +54,7 @@ function createClient(overrides: Partial<SupabaseCollectorRunClient> = {}) {
     insertMetricSnapshots: vi.fn().mockResolvedValue(undefined),
     insertCostSnapshots: vi.fn().mockResolvedValue(undefined),
     insertHealthChecks: vi.fn().mockResolvedValue(undefined),
+    upsertDailyMetrics: vi.fn().mockResolvedValue(undefined),
     insertCollectorRun: vi.fn().mockResolvedValue(undefined),
     ...overrides,
   } satisfies SupabaseCollectorRunClient;
@@ -98,6 +100,15 @@ describe('createSupabaseCollectorRunRecorder', () => {
         response_time_ms: 181,
         error_message: undefined,
         checked_at: '2026-06-27T00:00:01.000Z',
+      },
+    ]);
+    expect(client.upsertDailyMetrics).toHaveBeenCalledWith([
+      {
+        day: '2026-06-27',
+        provider_id: 'provider-http-id',
+        project_id: 'project-acme-site-id',
+        metric_key: 'example_minutes',
+        value: 4,
       },
     ]);
     expect(client.insertCollectorRun).toHaveBeenCalledWith({

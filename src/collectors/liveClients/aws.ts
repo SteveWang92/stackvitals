@@ -61,6 +61,7 @@ export function createLiveCostExplorerClient(region: string): CostExplorerClient
             Start: timePeriod.TimePeriod?.Start,
             End: timePeriod.TimePeriod?.End,
           },
+          Total: timePeriod.Total,
           Groups: timePeriod.Groups?.map((group) => ({
             Keys: group.Keys ?? [],
             Metrics: {

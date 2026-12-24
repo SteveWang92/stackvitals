@@ -6,7 +6,7 @@ import type { ProjectSlug, ProviderKey } from '../types';
 
 export const EXAMPLE_CONFIG_PATH = 'projects.example.json';
 
-// The OpenAI usage and cost endpoints return at most 31 daily buckets per request.
+// The dashboard presents this window as recent usage, next to a separate last-month total.
 export const MAX_OPENAI_LOOKBACK_DAYS = 31;
 
 export interface ProjectCollectorConfig {

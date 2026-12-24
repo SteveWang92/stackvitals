@@ -133,6 +133,10 @@ describe('createLiveSupabaseCollectorRunClient', () => {
       'https://example.supabase.co/rest/v1/health_checks?project_id=eq.retired-id',
       expect.objectContaining({ method: 'DELETE' }),
     );
+    expect(fetchMock).toHaveBeenCalledWith(
+      'https://example.supabase.co/rest/v1/daily_metrics?project_id=eq.retired-id',
+      expect.objectContaining({ method: 'DELETE' }),
+    );
   });
 
   it('removes zone and DNS resources of domains no longer configured for their owner', async () => {

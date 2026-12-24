@@ -6,6 +6,7 @@ import type { ProviderKey } from '../../types';
 import type {
   CostSnapshotInsert,
   CollectorRunsInsert,
+  DailyMetricUpsert,
   HealthCheckInsert,
   MetricSnapshotInsert,
   ResourceUpsert,
@@ -153,6 +154,7 @@ export function createLiveSupabaseConfiguredInventoryClient(url: string, secretK
           await deleteRows('cost_snapshots', `project_id=eq.${encodeURIComponent(project.id)}`);
           await deleteRows('resources', `project_id=eq.${encodeURIComponent(project.id)}`);
           await deleteRows('health_checks', `project_id=eq.${encodeURIComponent(project.id)}`);
+          await deleteRows('daily_metrics', `project_id=eq.${encodeURIComponent(project.id)}`);
           continue;
         }
 
@@ -164,6 +166,7 @@ export function createLiveSupabaseConfiguredInventoryClient(url: string, secretK
           const filters = `project_id=eq.${encodeURIComponent(project.id)}&provider_id=in.(${removedProviderIds.join(',')})`;
           await deleteRows('metric_snapshots', filters);
           await deleteRows('resources', filters);
+          await deleteRows('daily_metrics', filters);
         }
 
         if (!configuredProviders.has('http')) {
@@ -281,7 +284,7 @@ export function createLiveSupabaseSnapshotPruneClient(url: string, secretKey: st
 }
 
 export function createLiveSupabaseCollectorRunClient(url: string, secretKey: string): SupabaseCollectorRunClient {
-  async function insertRows<T>(table: string, rows: T[], errorPrefix: string): Promise<void> {
+  async function insertRows<T>(table: string, rows: T[], errorPrefix: string, prefer = 'return=minimal'): Promise<void> {
     if (rows.length === 0) {
       return;
     }
@@ -292,7 +295,7 @@ export function createLiveSupabaseCollectorRunClient(url: string, secretKey: str
         method: 'POST',
         headers: {
           ...secretKeyHeaders(secretKey),
-          Prefer: 'return=minimal',
+          Prefer: prefer,
         },
         body: JSON.stringify(rows),
       },
@@ -321,24 +324,20 @@ export function createLiveSupabaseCollectorRunClient(url: string, secretKey: str
   return {
     getProviderId: (providerKey: string) => lookupId('providers', 'key', providerKey),
     getProjectId: (projectSlug: string) => lookupId('projects', 'slug', projectSlug),
-    upsertResources: async (rows: ResourceUpsert[]) => {
-      if (rows.length === 0) {
-        return;
-      }
-
-      await requestJson<unknown>(
-        `${url}/rest/v1/resources?on_conflict=project_id,provider_id,resource_type,external_id`,
-        {
-          method: 'POST',
-          headers: {
-            ...secretKeyHeaders(secretKey),
-            Prefer: 'resolution=merge-duplicates,return=minimal',
-          },
-          body: JSON.stringify(rows),
-        },
+    upsertResources: (rows: ResourceUpsert[]) =>
+      insertRows(
+        'resources?on_conflict=project_id,provider_id,resource_type,external_id',
+        rows,
         'resources upsert failed',
-      );
-    },
+        'resolution=merge-duplicates,return=minimal',
+      ),
+    upsertDailyMetrics: (rows: DailyMetricUpsert[]) =>
+      insertRows(
+        'daily_metrics?on_conflict=day,provider_id,project_id,metric_key',
+        rows,
+        'daily_metrics upsert failed',
+        'resolution=merge-duplicates,return=minimal',
+      ),
     insertMetricSnapshots: (rows: MetricSnapshotInsert[]) => insertRows('metric_snapshots', rows, 'metric_snapshots insert failed'),
     insertCostSnapshots: (rows: CostSnapshotInsert[]) => insertRows('cost_snapshots', rows, 'cost_snapshots insert failed'),
     insertHealthChecks: (rows: HealthCheckInsert[]) => insertRows('health_checks', rows, 'health_checks insert failed'),

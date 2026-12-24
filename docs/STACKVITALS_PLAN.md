@@ -102,6 +102,7 @@ The normalized tables support more providers later:
 - `resources`: deployments, domains, databases, auth stores, storage buckets, API accounts, and other provider resources. Identity is scoped by project so one physical provider resource can appear in multiple configured environments; account-level rows remain unique with a null project.
 - `metric_snapshots`: status, counts, usage, latency, deploy state, and collection results over time.
 - `cost_snapshots`: daily or monthly cost by provider and service. Rows are always account-level: `project_id` exists for a future allocation scheme, but no adapter writes it, and the dashboard reads every row regardless of it.
+- `daily_metrics`: one value per day, provider, and project for the figures charted by period (spend, OpenAI tokens and requests, GitHub Actions minutes, health checks run and passed). Never pruned.
 - `health_checks`: uptime, HTTP status, response time, and last successful collection.
 - `collector_runs`: audit trail for each scheduled or manual collection run, including errors.
 
@@ -114,18 +115,21 @@ separate, narrowly-projected `health_checks` query bounded to the last 30 days
 (`HISTORY_WINDOW_DAYS`), which feeds per-project latency and uptime charts. It is deliberately
 kept in its own array and never merged into the latest-per-key rows, so the status read path is
 unaffected by it. Day bucketing is UTC, and a day the collector never wrote becomes an explicit
-`no-data` state rather than an outage — a missed run is silence, not downtime. Month-to-date
-cost history is scoped to the current billing period, because `cost_snapshots.amount_usd` is
-cumulative for its period and resets on the 1st; the Costs tab charts the rise between
-collections as spend per day, spreading a skipped day's rise across the days it covers rather
-than spiking on the day collection resumed.
+`no-data` state rather than an outage — a missed run is silence, not downtime.
 
-The OpenAI and GitHub Actions usage charts are not the same kind of series. Those metrics are
-rolling-window totals, not period totals, so each point is the figure the collector reported
-that day rather than that day's own consumption — the charts show whether usage is climbing,
-and their headings say "by collection day" to keep that distinction visible. Their few metric keys
-are read by a second `metric_snapshots` query bounded to the same 30-day window, because the
-newest-N read that feeds the status views holds only about a week of a typical fleet's snapshots.
+The daily, weekly, monthly, and yearly charts read `daily_metrics` through the `metric_periods`
+view, which sums the days into periods in the database so the read stays a fixed size however many
+years accumulate. Weeks start on Monday and all periods are UTC. A period nothing was recorded in
+stays empty rather than reading as zero. Adapters rewrite whole days, so a rerun replaces a day
+instead of adding to it:
+
+- AWS and OpenAI are reread a year back on every run, which fills the charts on the first run and
+  picks up later revisions. OpenAI serves no more than the past year. Cost Explorer bills per request, so
+  the adapter makes two: both billing months by service, and the daily account total.
+- GitHub Actions reports only the days its listed runs cover completely, whatever `runLimit` is,
+  and counts each attempt of a re-run workflow on the day it ran.
+- Uptime is counted by a trigger on `health_checks`, because several runs on one day add up. Only
+  a `failed` check counts against it.
 
 Resources are upserted, never deleted per run, so the read layer hides a resource once it is a
 full staleness window behind the newest resource of the same listing (project, provider, resource
@@ -187,7 +191,8 @@ Retention reuses the same run: after recording results, the collector deletes sn
 than `SNAPSHOT_RETENTION_DAYS` (default 90, floor 31) from `metric_snapshots`, `cost_snapshots`,
 `health_checks`, and `collector_runs`. The append-only tables would otherwise grow without bound
 even though nothing reads past the 30-day history window, and this keeps the cleanup on the
-existing schedule instead of adding pg_cron or a second service. A prune failure is logged, not
+existing schedule instead of adding pg_cron or a second service. `daily_metrics` is exempt: it holds
+a few rows a day and is what lets the yearly charts outlive the snapshots. A prune failure is logged, not
 thrown — the run's data is already stored, and housekeeping should not fail a good run.
 
 Alerting reuses the scheduler rather than adding a delivery service: the collector process exits

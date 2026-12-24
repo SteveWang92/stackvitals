@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { HISTORY_WINDOW_DAYS, buildMtdCostSeries, buildProjectHistory, fetchDashboardData } from '../../services/dashboardData';
+import { HISTORY_WINDOW_DAYS, buildProjectHistory, fetchDashboardData } from '../../services/dashboardData';
 import type { StatusLevel } from '../../types';
 
-type TableName = 'projects' | 'resources' | 'metric_snapshots' | 'cost_snapshots' | 'health_checks' | 'collector_runs';
+type TableName = 'projects' | 'resources' | 'metric_snapshots' | 'cost_snapshots' | 'health_checks' | 'collector_runs' | 'metric_periods';
 
 interface RecordedCall {
   table: TableName;
@@ -15,7 +15,6 @@ interface MockQuery<T> extends PromiseLike<{ data: T[]; error: null }> {
   eq: (...args: unknown[]) => MockQuery<T>;
   order: (...args: unknown[]) => MockQuery<T>;
   limit: (...args: unknown[]) => MockQuery<T>;
-  in: (...args: unknown[]) => MockQuery<T>;
   gte: (...args: unknown[]) => MockQuery<T>;
   range: (from: number, to: number) => MockQuery<T>;
 }
@@ -38,7 +37,6 @@ function query<T>(table: TableName, data: T[], calls: RecordedCall[], maxRows: n
     eq: record('eq'),
     order: record('order'),
     limit: record('limit'),
-    in: record('in'),
     gte: record('gte'),
     // The one builder that changes the data, since paging stops on an empty page. It also
     // applies the server's max_rows cap, as PostgREST does.
@@ -50,7 +48,7 @@ function query<T>(table: TableName, data: T[], calls: RecordedCall[], maxRows: n
   };
 }
 
-function createClient(rows: Record<TableName, unknown[]>, maxRows = 1000) {
+function createClient(rows: Partial<Record<TableName, unknown[]>>, maxRows = 1000) {
   const calls: RecordedCall[] = [];
 
   return {
@@ -453,12 +451,7 @@ describe('fetchDashboardData', () => {
 
     const data = await fetchDashboardData(client as never);
 
-    // The runtime trend spans from the first collection day to today, so it is asserted on its
-    // readings rather than its length, which grows with the wall clock.
-    const { runtimeSeries, ...githubActionsUsage } = data.githubActionsUsage;
-
-    expect(runtimeSeries.filter((point) => point.value !== null)).toEqual([{ day: '2026-06-30', value: 9 }]);
-    expect(githubActionsUsage).toEqual({
+    expect(data.githubActionsUsage).toEqual({
       recentRuns: 12,
       recentFailures: 2,
       lastSync: '2026-06-30T10:00:00.000Z',
@@ -721,51 +714,7 @@ describe('fetchDashboardData', () => {
     ]);
   });
 
-  it('sums OpenAI tokens per collection day and leaves a day with no run empty', async () => {
-    vi.useFakeTimers();
-    vi.setSystemTime(new Date('2026-06-29T12:00:00.000Z'));
-
-    const tokens = (metricKey: string, value: number, model: string, collectedAt: string) => ({
-      project_id: null,
-      metric_key: metricKey,
-      metric_value: value,
-      status: 'healthy' as StatusLevel,
-      metadata: { apiKeyLabel: 'prod', model },
-      collected_at: collectedAt,
-      providers: { key: 'openai', name: 'OpenAI' },
-    });
-
-    const data = await fetchDashboardData(
-      createClient({
-        projects: [],
-        resources: [],
-        metric_snapshots: [
-          tokens('openai_input_tokens', 100, 'gpt-4o', '2026-06-27T10:00:00.000Z'),
-          tokens('openai_output_tokens', 20, 'gpt-4o', '2026-06-27T10:00:00.000Z'),
-          // Two models on the same day are summed; the later snapshot of a model replaces the earlier.
-          tokens('openai_input_tokens', 300, 'gpt-4o', '2026-06-29T10:00:00.000Z'),
-          tokens('openai_input_tokens', 350, 'gpt-4o', '2026-06-29T11:00:00.000Z'),
-          tokens('openai_input_tokens', 40, 'gpt-4o-mini', '2026-06-29T11:00:00.000Z'),
-          // Last month's totals are a separate metric and must stay out of the trend.
-          {
-            ...tokens('openai_input_tokens', 999_999, 'gpt-4o', '2026-06-29T11:00:00.000Z'),
-            metadata: { apiKeyLabel: 'prod', model: 'gpt-4o', period: 'last_month' },
-          },
-        ],
-        cost_snapshots: [],
-        health_checks: [],
-        collector_runs: [],
-      }) as never,
-    );
-
-    expect(data.openAiUsage.tokenSeries).toEqual([
-      { day: '2026-06-27', value: 120 },
-      { day: '2026-06-28', value: null },
-      { day: '2026-06-29', value: 390 },
-    ]);
-  });
-
-  it('bounds the health check and trend history queries to the start of the 30 day window', async () => {
+  it('bounds the health check history query to the start of the 30 day window', async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2026-06-29T12:00:00.000Z'));
 
@@ -784,11 +733,6 @@ describe('fetchDashboardData', () => {
       table: 'health_checks',
       method: 'gte',
       args: ['checked_at', '2026-05-31T00:00:00.000Z'],
-    });
-    expect(client.calls).toContainEqual({
-      table: 'metric_snapshots',
-      method: 'gte',
-      args: ['collected_at', '2026-05-31T00:00:00.000Z'],
     });
   });
 
@@ -919,77 +863,5 @@ describe('buildProjectHistory', () => {
     );
 
     expect(history.uptime[29].state).toBe('no-data');
-  });
-});
-
-describe('buildMtdCostSeries', () => {
-  const now = new Date('2026-06-29T12:00:00.000Z');
-
-  function cost(serviceName: string, amountUsd: number, collectedAt: string) {
-    return {
-      project_id: null,
-      service_name: serviceName,
-      period_start: '2026-06-01',
-      period_end: '2026-06-30',
-      amount_usd: amountUsd,
-      metadata: {},
-      collected_at: collectedAt,
-      providers: { key: 'aws' as const, name: 'AWS' },
-    };
-  }
-
-  it('sums providers per collection day and orders oldest first', () => {
-    const series = buildMtdCostSeries(
-      [
-        cost('AWS Amplify', 0.64, '2026-06-28T12:00:00.000Z'),
-        cost('Amazon Route 53', 0.51, '2026-06-28T12:00:00.000Z'),
-        cost('AWS Amplify', 0.77, '2026-06-29T12:00:00.000Z'),
-        cost('Amazon Route 53', 0.51, '2026-06-29T12:00:00.000Z'),
-      ],
-      now,
-    );
-
-    expect(series).toEqual([
-      { day: '2026-06-28', cumulativeUsd: 1.15 },
-      { day: '2026-06-29', cumulativeUsd: 1.28 },
-    ]);
-  });
-
-  it('keeps a line that missed a collection day at its last amount', () => {
-    const series = buildMtdCostSeries(
-      [
-        cost('AWS Amplify', 0.64, '2026-06-27T12:00:00.000Z'),
-        cost('Amazon Route 53', 0.5, '2026-06-27T12:00:00.000Z'),
-        cost('AWS Amplify', 0.7, '2026-06-28T12:00:00.000Z'),
-        cost('AWS Amplify', 0.8, '2026-06-29T12:00:00.000Z'),
-        cost('Amazon Route 53', 0.6, '2026-06-29T12:00:00.000Z'),
-      ],
-      now,
-    );
-
-    expect(series.map((point) => [point.day, Number(point.cumulativeUsd.toFixed(2))])).toEqual([
-      ['2026-06-27', 1.14],
-      ['2026-06-28', 1.2],
-      ['2026-06-29', 1.4],
-    ]);
-  });
-
-  it('keeps a line at its last amount when a later reading has no amount', () => {
-    const series = buildMtdCostSeries(
-      [cost('AWS Amplify', 0.64, '2026-06-28T12:00:00.000Z'), { ...cost('AWS Amplify', 0, '2026-06-29T12:00:00.000Z'), amount_usd: null }],
-      now,
-    );
-
-    expect(series).toEqual([
-      { day: '2026-06-28', cumulativeUsd: 0.64 },
-      { day: '2026-06-29', cumulativeUsd: 0.64 },
-    ]);
-  });
-
-  it('excludes rows from other periods so the month rollover cannot show as a cliff', () => {
-    const lastMonth = { ...cost('AWS Amplify', 31.4, '2026-05-31T12:00:00.000Z'), period_start: '2026-05-01', period_end: '2026-06-01' };
-    const series = buildMtdCostSeries([lastMonth, cost('AWS Amplify', 0.77, '2026-06-29T12:00:00.000Z')], now);
-
-    expect(series).toEqual([{ day: '2026-06-29', cumulativeUsd: 0.77 }]);
   });
 });

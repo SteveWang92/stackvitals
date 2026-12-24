@@ -519,7 +519,7 @@ a {
   gap: 14px;
 }
 
-/* Same reason as .panel-trend: full width would otherwise scale the height with the viewBox. */
+/* Fixed height: full width would otherwise scale the height with the viewBox. */
 .history-panel .sparkline svg {
   height: 72px;
 }
@@ -576,25 +576,214 @@ a {
   font-weight: 600;
 }
 
-/* Panels have no padding of their own — their sections carry it — so the chart has to bring the
-   same 20px gutter or the line runs into the panel border. */
-.panel-trend {
+/* Panels have no padding of their own — their sections carry it — so the charts bring the same
+   20px gutter or they run into the panel border. */
+.period-charts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
+  gap: 24px;
   padding: 0 20px 18px;
 }
 
-/* Fixed height: the SVG is full width, and letting it keep the viewBox aspect ratio would make a
-   full-width panel chart over 120px tall. */
-.panel-trend .sparkline svg {
-  height: 72px;
+.period-switch {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 18px;
 }
 
-.panel-trend h3 {
-  margin: 0 0 8px;
+.history-panel .period-switch {
+  margin: 0 0 12px;
+}
+
+/* Series colours are the first two slots of a palette checked for colour-blind separation. */
+.period-chart {
+  --series-1: #257de0;
+  --series-2: #f47230;
+  min-width: 0;
+}
+
+.period-series-1 {
+  background: var(--series-1);
+}
+
+.period-series-2 {
+  background: var(--series-2);
+}
+
+.period-chart-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 16px;
+}
+
+.period-chart .period-chart-heading h3 {
+  margin: 0;
   color: #657082;
   font-size: 0.75rem;
   font-weight: 750;
   text-transform: uppercase;
   letter-spacing: 0.03em;
+}
+
+.period-chart-legend {
+  display: flex;
+  gap: 14px;
+  margin: 0;
+  padding: 0;
+  color: #657082;
+  font-size: 0.75rem;
+  font-weight: 650;
+  list-style: none;
+}
+
+.period-key {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 6px;
+  border-radius: 2px;
+}
+
+.period-chart-summary {
+  margin: 6px 0 14px;
+  color: #253041;
+  font-size: 0.84rem;
+  font-weight: 650;
+}
+
+.period-chart-body {
+  display: flex;
+  gap: 8px;
+}
+
+/* The scale and the bars share this height; the labels hang below it. */
+.period-chart-scale,
+.period-bar {
+  height: 140px;
+}
+
+.period-chart-scale {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  color: #657082;
+  font-size: 0.68rem;
+  font-variant-numeric: tabular-nums;
+  line-height: 0;
+  text-align: right;
+}
+
+.period-chart-plot {
+  position: relative;
+  display: flex;
+  flex: 1 1 0;
+  min-width: 0;
+  padding-bottom: 22px;
+  background:
+    linear-gradient(#e2e6ed, #e2e6ed) 0 0 / 100% 1px no-repeat,
+    linear-gradient(#e2e6ed, #e2e6ed) 0 70px / 100% 1px no-repeat,
+    linear-gradient(#c9d1dc, #c9d1dc) 0 139px / 100% 1px no-repeat;
+}
+
+.period-column {
+  position: relative;
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 0 1px;
+}
+
+.period-column-active {
+  background: rgba(37, 125, 224, 0.08);
+}
+
+/* The first series sits on the baseline, with a gap of surface between stacked segments. */
+.period-bar {
+  display: flex;
+  max-width: 24px;
+  flex-direction: column-reverse;
+  gap: 2px;
+  margin: 0 auto;
+}
+
+.period-segment {
+  min-height: 1px;
+  flex: 0 1 auto;
+}
+
+.period-segment:last-child {
+  border-radius: 4px 4px 0 0;
+}
+
+.period-label {
+  position: absolute;
+  top: 146px;
+  left: 50%;
+  color: #657082;
+  font-size: 0.68rem;
+  transform: translateX(-50%);
+  white-space: nowrap;
+}
+
+.period-tooltip {
+  position: absolute;
+  z-index: 1;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-left: 14px;
+  border: 1px solid #c9d1dc;
+  border-radius: 8px;
+  background: #ffffff;
+  box-shadow: 0 10px 22px rgba(35, 45, 62, 0.14);
+  color: #657082;
+  font-size: 0.75rem;
+  padding: 8px 10px;
+  pointer-events: none;
+  white-space: nowrap;
+}
+
+.period-tooltip-left {
+  margin-left: -14px;
+  transform: translateX(-100%);
+}
+
+.period-tooltip strong,
+.period-tooltip b {
+  color: #253041;
+}
+
+.period-tooltip strong {
+  font-size: 0.95rem;
+}
+
+.period-tooltip .period-key {
+  height: 3px;
+  vertical-align: middle;
+}
+
+.period-chart-table {
+  margin-top: 8px;
+  color: #657082;
+  font-size: 0.75rem;
+}
+
+.period-chart-table summary {
+  cursor: pointer;
+  font-weight: 650;
+}
+
+.period-chart-table table {
+  margin-top: 8px;
+  font-variant-numeric: tabular-nums;
+}
+
+.period-chart-table th,
+.period-chart-table td {
+  padding: 6px 8px;
 }
 
 .stale-badge {

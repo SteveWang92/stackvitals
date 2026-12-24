@@ -1,6 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
 import { collectOpenAiUsage, type OpenAiUsageClient } from '../../../collectors/providers/openaiUsage';
 
+function within<T extends { startTime: number }>(range: { startTime: number; endTime: number }, buckets: T[]): T[] {
+  return buckets.filter((bucket) => bucket.startTime >= range.startTime && bucket.startTime < range.endTime);
+}
+
 function createClient(options: { error?: string } = {}): OpenAiUsageClient {
   if (options.error) {
     return {
@@ -96,12 +100,8 @@ function createClient(options: { error?: string } = {}): OpenAiUsageClient {
   ];
 
   return {
-    getUsage: vi.fn().mockImplementation(({ startTime }) => {
-      return Promise.resolve(startTime === 1777593600 ? lastMonthUsageBuckets : currentUsageBuckets);
-    }),
-    getCosts: vi.fn().mockImplementation(({ startTime }) => {
-      return Promise.resolve(startTime === 1777593600 ? lastMonthCostBuckets : currentCostBuckets);
-    }),
+    getUsage: vi.fn(async (range) => within(range, [...lastMonthUsageBuckets, ...currentUsageBuckets])),
+    getCosts: vi.fn(async (range) => within(range, [...lastMonthCostBuckets, ...currentCostBuckets])),
   };
 }
 
@@ -118,22 +118,20 @@ describe('collectOpenAiUsage', () => {
       now: new Date('2026-06-28T12:00:00.000Z'),
     });
 
-    expect(client.getUsage).toHaveBeenCalledWith({
-      startTime: 1782086400,
-      endTime: 1782691200,
-    });
-    expect(client.getUsage).toHaveBeenCalledWith({
-      startTime: 1777593600,
-      endTime: 1780272000,
-    });
-    expect(client.getCosts).toHaveBeenCalledWith({
-      startTime: 1780272000,
-      endTime: 1782691200,
-    });
-    expect(client.getCosts).toHaveBeenCalledWith({
-      startTime: 1777593600,
-      endTime: 1780272000,
-    });
+    // Both billing months, then the rest of twelve calendar months from July 1st 2025.
+    const ranges = [[{ startTime: 1777593600, endTime: 1782691200 }], [{ startTime: 1751328000, endTime: 1777593600 }]];
+
+    expect(vi.mocked(client.getUsage).mock.calls).toEqual(ranges);
+    expect(vi.mocked(client.getCosts).mock.calls).toEqual(ranges);
+    expect(result.dailyMetrics).toEqual([
+      { provider: 'openai', metricKey: 'openai_tokens', day: '2026-05-01', value: 1250 },
+      { provider: 'openai', metricKey: 'openai_requests', day: '2026-05-01', value: 14 },
+      { provider: 'openai', metricKey: 'openai_tokens', day: '2026-06-28', value: 470 },
+      { provider: 'openai', metricKey: 'openai_requests', day: '2026-06-28', value: 6 },
+      { provider: 'openai', metricKey: 'cost_usd', day: '2026-05-01', value: 0.42 },
+      { provider: 'openai', metricKey: 'cost_usd', day: '2026-06-21', value: 0.1 },
+      { provider: 'openai', metricKey: 'cost_usd', day: '2026-06-28', value: 0.01 },
+    ]);
     expect(result.status).toBe('success');
     expect(result.resources).toEqual([
       {
@@ -261,6 +259,8 @@ describe('collectOpenAiUsage', () => {
     expect(result.costs[0]).toMatchObject({
       amountUsd: null,
     });
+    // An unreadable amount is not a day of zero spend.
+    expect(result.dailyMetrics).toEqual([]);
     expect(result.metrics).toEqual(
       expect.arrayContaining([
         expect.objectContaining({
@@ -270,6 +270,19 @@ describe('collectOpenAiUsage', () => {
         }),
       ]),
     );
+  });
+
+  it('keeps the current figures when only the older history fails', async () => {
+    const client = createClient();
+    const { getUsage } = client;
+    client.getUsage = (range) => (range.startTime < 1777593600 ? Promise.reject(new Error('rate limited')) : getUsage(range));
+
+    const result = await collectOpenAiUsage({ client, now: new Date('2026-06-28T12:00:00.000Z') });
+
+    expect(result.status).toBe('partial_success');
+    expect(result.errors).toEqual([{ message: 'rate limited', retryable: true }]);
+    expect(result.costs).toHaveLength(2);
+    expect(result.dailyMetrics).toContainEqual({ provider: 'openai', metricKey: 'openai_tokens', day: '2026-06-28', value: 470 });
   });
 
   it('returns a failed result when the OpenAI API request fails', async () => {

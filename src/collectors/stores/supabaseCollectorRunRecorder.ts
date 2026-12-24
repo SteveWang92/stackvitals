@@ -1,6 +1,7 @@
 import { buildCollectorRunRecord } from '../collectorRunRecords';
 import type {
   CollectorCost,
+  CollectorDailyMetric,
   CollectorHealthCheck,
   CollectorMetric,
   CollectorResource,
@@ -59,6 +60,14 @@ export interface HealthCheckInsert {
   checked_at: string;
 }
 
+export interface DailyMetricUpsert {
+  day: string;
+  provider_id: string;
+  project_id: string | null;
+  metric_key: string;
+  value: number;
+}
+
 export interface SupabaseCollectorRunClient {
   getProviderId: (providerKey: string) => Promise<string>;
   getProjectId: (projectSlug: string) => Promise<string>;
@@ -66,6 +75,7 @@ export interface SupabaseCollectorRunClient {
   insertMetricSnapshots: (rows: MetricSnapshotInsert[]) => Promise<void>;
   insertCostSnapshots: (rows: CostSnapshotInsert[]) => Promise<void>;
   insertHealthChecks: (rows: HealthCheckInsert[]) => Promise<void>;
+  upsertDailyMetrics: (rows: DailyMetricUpsert[]) => Promise<void>;
   insertCollectorRun: (row: CollectorRunsInsert) => Promise<void>;
 }
 
@@ -163,6 +173,18 @@ export function createSupabaseCollectorRunRecorder(client: SupabaseCollectorRunC
     );
   }
 
+  async function dailyMetricRows(dailyMetrics: CollectorDailyMetric[]): Promise<DailyMetricUpsert[]> {
+    return Promise.all(
+      dailyMetrics.map(async (metric) => ({
+        day: metric.day,
+        provider_id: await providerId(metric.provider),
+        project_id: await nullableProjectId(metric.projectSlug),
+        metric_key: metric.metricKey,
+        value: metric.value,
+      })),
+    );
+  }
+
   return {
     recordCollectorResult: async (result) => {
       const record = buildCollectorRunRecord(result);
@@ -171,6 +193,7 @@ export function createSupabaseCollectorRunRecorder(client: SupabaseCollectorRunC
       await client.insertMetricSnapshots(await metricRows(result.metrics));
       await client.insertCostSnapshots(await costRows(result.costs));
       await client.insertHealthChecks(await healthRows(result.healthChecks));
+      await client.upsertDailyMetrics(await dailyMetricRows(result.dailyMetrics ?? []));
       await client.insertCollectorRun({
         provider_id: await providerId(record.provider),
         started_at: record.startedAt,

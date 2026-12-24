@@ -9,6 +9,22 @@ below as its notes.
 
 ## [Unreleased]
 
+## [1.12.0] - 2026-12-25
+
+### Added
+
+- Spend, OpenAI usage and GitHub Actions runtime chart by day, week, month or year. Apply migration
+  012 before running the collector.
+- App Detail charts each project's uptime percentage by day, week, month or year.
+
+### Changed
+
+- Usage charts show what each period used instead of the rolling total on each collection day.
+
+### Fixed
+
+- Dependabot and CodeQL runs no longer crowd a repository's own runs out of its GitHub Actions counts.
+
 ## [1.11.0] - 2026-12-25
 
 ### Added
@@ -312,7 +328,8 @@ source projects.
   to the GitHub Actions job summary.
 - Self-hosting guide and contributing guide (including how to add a new adapter).
 
-[Unreleased]: https://github.com/SteveWang92/stackvitals/compare/v1.11.0...HEAD
+[Unreleased]: https://github.com/SteveWang92/stackvitals/compare/v1.12.0...HEAD
+[1.12.0]: https://github.com/SteveWang92/stackvitals/compare/v1.11.0...v1.12.0
 [1.11.0]: https://github.com/SteveWang92/stackvitals/compare/v1.10.2...v1.11.0
 [1.10.2]: https://github.com/SteveWang92/stackvitals/compare/v1.10.1...v1.10.2
 [1.10.1]: https://github.com/SteveWang92/stackvitals/compare/v1.10.0...v1.10.1

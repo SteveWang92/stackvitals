@@ -8,11 +8,12 @@ import { demoDashboardData } from './data/demoDashboardData';
 import { fetchDashboardData } from './services/dashboardData';
 import type {
   CollectorRunSummary,
-  CostPoint,
   CostSnapshot,
   DomainSummary,
   GitHubActionsUsageSummary,
   OpenAiUsageSummary,
+  Period,
+  PeriodMetric,
   ProjectSlug,
   ProjectStatus,
 } from './types';
@@ -25,6 +26,7 @@ import { DomainsPanel } from './components/DomainsPanel';
 import { EmptyState } from './components/EmptyState';
 import { GitHubActionsUsagePanel } from './components/GitHubActionsUsagePanel';
 import { OpenAiUsagePanel } from './components/OpenAiUsagePanel';
+import { PeriodSwitch } from './components/PeriodSwitch';
 import { ProjectCard } from './components/ProjectCard';
 import { ProviderSettings } from './components/ProviderSettings';
 import { SummaryTiles } from './components/SummaryTiles';
@@ -55,7 +57,6 @@ function Dashboard() {
     lastMonthSpendUsd: null,
     lastSync: null,
     rows: [],
-    tokenSeries: [],
   });
   const [githubActionsUsage, setGitHubActionsUsage] = useState<GitHubActionsUsageSummary>({
     runtimeMinutes: 0,
@@ -63,10 +64,10 @@ function Dashboard() {
     recentFailures: 0,
     lastSync: null,
     rows: [],
-    runtimeSeries: [],
   });
   const [lastMonthCostUsd, setLastMonthCostUsd] = useState<number | null>(null);
-  const [mtdCostSeries, setMtdCostSeries] = useState<CostPoint[]>([]);
+  const [periodMetrics, setPeriodMetrics] = useState<PeriodMetric[]>([]);
+  const [period, setPeriod] = useState<Period>('month');
   const [selectedSlug, setSelectedSlug] = useState<ProjectSlug | null>(null);
   const [activeTab, setActiveTab] = useState<DashboardTab>('detail');
   const [refreshing, setRefreshing] = useState(false);
@@ -104,7 +105,7 @@ function Dashboard() {
       setOpenAiUsage(liveData.openAiUsage);
       setGitHubActionsUsage(liveData.githubActionsUsage);
       setLastMonthCostUsd(liveData.lastMonthCostUsd);
-      setMtdCostSeries(liveData.mtdCostSeries);
+      setPeriodMetrics(liveData.periodMetrics);
       setSelectedSlug((current) => liveProjects.find((project) => project.slug === current)?.slug ?? liveProjects[0]?.slug ?? null);
     } catch (error: unknown) {
       setDataError(error instanceof Error ? error.message : 'Dashboard data failed to load.');
@@ -239,7 +240,7 @@ function Dashboard() {
       <div className="dashboard-tab-panel">
         {activeTab === 'detail' &&
           (selectedProject ? (
-            <AppDetail project={selectedProject} />
+            <AppDetail project={selectedProject} period={period} onPeriodChange={setPeriod} periodMetrics={periodMetrics} />
           ) : (
             <section className="detail-panel" aria-label="App detail">
               <div className="section-heading">
@@ -261,10 +262,12 @@ function Dashboard() {
 
         {activeTab === 'domains' && <DomainsPanel domains={domains} />}
 
+        {(activeTab === 'usage' || activeTab === 'costs') && <PeriodSwitch period={period} onChange={setPeriod} />}
+
         {activeTab === 'usage' && (
           <>
-            <OpenAiUsagePanel usage={openAiUsage} />
-            <GitHubActionsUsagePanel usage={githubActionsUsage} />
+            <OpenAiUsagePanel usage={openAiUsage} period={period} periodMetrics={periodMetrics} />
+            <GitHubActionsUsagePanel usage={githubActionsUsage} period={period} periodMetrics={periodMetrics} />
           </>
         )}
 
@@ -273,7 +276,8 @@ function Dashboard() {
             costRows={costRows}
             monthToDateCost={monthToDateCost}
             lastMonthCostUsd={lastMonthCostUsd}
-            mtdCostSeries={mtdCostSeries}
+            period={period}
+            periodMetrics={periodMetrics}
           />
         )}
       </div>

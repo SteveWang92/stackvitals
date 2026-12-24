@@ -39,7 +39,7 @@ read path — aggregation, dedup-to-latest and error scoping all run for real, w
 every state the UI can render: healthy/warning/failed/never-synced projects, stale and never-seen
 providers, up/degraded/down/no-data history days, success/partial/failed/skipped/unfinished
 collector runs, project-scoped and account-level errors, multi-key OpenAI and GitHub Actions
-usage, account-level costs with a daily-spend series, and healthy, expiring and
+usage, account-level costs, over a year of daily totals for the period charts, and healthy, expiring and
 pending domains.
 
 Seeding is repeatable: it replaces its own rows (tagged `metadata.seed = 'demo'`, or a `demo-`
@@ -155,7 +155,7 @@ project.
   request header on the public-URL health check so a Cloudflare WAF rule can skip **Super Bot
   Fight Mode** for this collector only; does not work for free-plan Bot Fight Mode (see below)
 - Optional `SNAPSHOT_RETENTION_DAYS`: how many days of snapshot history to keep (default `90`,
-  minimum `31`)
+  minimum `31`). The day, week, month, and year charts keep their own daily totals.
 
 AWS Cost Explorer remains enabled by default for compatibility with existing configs. If the
 collector credentials are intentionally limited to Amplify or app-backend reads, set the

@@ -1,15 +1,28 @@
 import { AlertTriangle, Server } from 'lucide-react';
-import { formatLatencyScale, formatLatencySummary } from '../lib/format';
+import { formatLatencyScale, formatLatencySummary, formatPercent } from '../lib/format';
+import { uptimeSeries } from '../lib/periods';
 import { formatRelativeSync } from '../lib/status';
-import type { ProjectStatus } from '../types';
+import type { Period, PeriodMetric, ProjectStatus } from '../types';
 import { EmptyState } from './EmptyState';
+import { PeriodChart } from './PeriodChart';
+import { PeriodSwitch } from './PeriodSwitch';
 import { Sparkline } from './Sparkline';
 import { StaleBadge } from './StaleBadge';
 import { StatusPill } from './StatusPill';
 import { UptimeStrip } from './UptimeStrip';
 import { providerIcon } from './providerIcon';
 
-export function AppDetail({ project }: { project: ProjectStatus }) {
+export function AppDetail({
+  project,
+  period,
+  onPeriodChange,
+  periodMetrics,
+}: {
+  project: ProjectStatus;
+  period: Period;
+  onPeriodChange: (period: Period) => void;
+  periodMetrics: PeriodMetric[];
+}) {
   const partialFailure = project.providers.some((provider) => provider.status === 'warning' || provider.status === 'failed');
 
   return (
@@ -44,6 +57,16 @@ export function AppDetail({ project }: { project: ProjectStatus }) {
             <div>
               <h4>Uptime</h4>
               <UptimeStrip days={project.history.uptime} label={`Uptime, last ${project.history.windowDays} days`} />
+            </div>
+            <div>
+              <PeriodSwitch period={period} onChange={onPeriodChange} />
+              <PeriodChart
+                title="Uptime percentage"
+                period={period}
+                series={[{ label: 'Uptime', color: 1, points: uptimeSeries(periodMetrics, period, project.slug) }]}
+                formatValue={formatPercent}
+                maximum={100}
+              />
             </div>
           </div>
         </div>

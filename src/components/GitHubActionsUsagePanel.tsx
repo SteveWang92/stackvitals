@@ -1,12 +1,20 @@
 import { SiGithub } from 'react-icons/si';
 import { formatCount, formatMinutes } from '../lib/format';
+import { periodSeries } from '../lib/periods';
 import { formatRelativeSync } from '../lib/status';
-import { trendSummary } from '../lib/trend';
-import type { GitHubActionsUsageSummary } from '../types';
+import type { GitHubActionsUsageSummary, Period, PeriodMetric } from '../types';
+import { PeriodChart } from './PeriodChart';
 import { StatusPill } from './StatusPill';
-import { TrendChart } from './TrendChart';
 
-export function GitHubActionsUsagePanel({ usage }: { usage: GitHubActionsUsageSummary }) {
+export function GitHubActionsUsagePanel({
+  usage,
+  period,
+  periodMetrics,
+}: {
+  usage: GitHubActionsUsageSummary;
+  period: Period;
+  periodMetrics: PeriodMetric[];
+}) {
   if (usage.rows.length === 0) {
     return null;
   }
@@ -37,14 +45,20 @@ export function GitHubActionsUsagePanel({ usage }: { usage: GitHubActionsUsageSu
         </div>
       </div>
 
-      {/* Same caveat as the OpenAI trend: each point is that day's reported window total. */}
-      <TrendChart
-        title="Runtime minutes by collection day"
-        points={usage.runtimeSeries}
-        label="Workflow runtime minutes reported on each collection day"
-        formatValue={formatMinutes}
-        valueLabel={trendSummary(usage.runtimeSeries, formatMinutes)}
-      />
+      <div className="period-charts">
+        <PeriodChart
+          title="Runtime minutes"
+          period={period}
+          series={[
+            {
+              label: 'Runtime minutes',
+              color: 1,
+              points: periodSeries(periodMetrics, period, (metric) => metric.metricKey === 'github_actions_minutes'),
+            },
+          ]}
+          formatValue={formatMinutes}
+        />
+      </div>
 
       <table>
         <thead>

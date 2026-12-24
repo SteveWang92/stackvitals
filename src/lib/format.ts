@@ -49,6 +49,16 @@ export function formatCount(value: number): string {
   }).format(value);
 }
 
+/** Axis labels, where a full token count would not fit. */
+export function formatCompact(value: number): string {
+  return new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 }).format(value);
+}
+
+/** Rounded down, so a period with a failed check never reads as 100%. */
+export function formatPercent(value: number): string {
+  return `${Math.floor(value * 100) / 100}%`;
+}
+
 export function formatMinutes(value: number | null): string {
   if (value === null) {
     return 'Unknown';
