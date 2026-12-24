@@ -21,6 +21,10 @@ below as its notes.
 
 - Usage charts show what each period used instead of the rolling total on each collection day.
 
+### Fixed
+
+- Dependabot and CodeQL runs no longer crowd a repository's own runs out of its GitHub Actions counts.
+
 ## [1.11.0] - 2026-12-25
 
 ### Added

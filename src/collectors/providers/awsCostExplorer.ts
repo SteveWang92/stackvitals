@@ -1,4 +1,4 @@
-import type { CollectorAdapterResult, CollectorCost, CollectorDailyMetric, ProviderAdapter } from '../types';
+import type { CollectorAdapterResult, CollectorCost, CollectorDailyMetric, CollectorError, ProviderAdapter } from '../types';
 import { getErrorMessage } from '../errorMessage';
 
 export interface CostExplorerMetrics {
@@ -144,15 +144,22 @@ export async function collectAwsCostExplorer(options: AwsCostExplorerOptions): P
   const lastMonthPeriod = getLastMonthPeriod(options.now);
 
   try {
-    const [{ costs, lastMonthCosts }, dailyMetrics] = await Promise.all([
-      collectMonthlyCosts(options, period, lastMonthPeriod, collectedAt),
-      collectDailyCosts(options, period.end),
-    ]);
+    const { costs, lastMonthCosts } = await collectMonthlyCosts(options, period, lastMonthPeriod, collectedAt);
+    const errors: CollectorError[] = [];
+    let dailyMetrics: CollectorDailyMetric[] = [];
+
+    // Only the charts need the daily totals, so losing them must not cost the monthly figures.
+    try {
+      dailyMetrics = await collectDailyCosts(options, period.end);
+    } catch (error) {
+      errors.push({ message: getErrorMessage(error, 'AWS daily cost collection failed'), retryable: true });
+    }
+
     const allCosts = [...costs, ...lastMonthCosts];
 
     return {
       provider: 'aws',
-      status: allCosts.some((cost) => cost.amountUsd === null) ? 'partial_success' : 'success',
+      status: errors.length > 0 || allCosts.some((cost) => cost.amountUsd === null) ? 'partial_success' : 'success',
       startedAt,
       finishedAt: new Date().toISOString(),
       summary: `${costs.length} current AWS cost rows, ${lastMonthCosts.length} last-month rows collected.`,
@@ -161,7 +168,7 @@ export async function collectAwsCostExplorer(options: AwsCostExplorerOptions): P
       costs: allCosts,
       healthChecks: [],
       dailyMetrics,
-      errors: [],
+      errors,
     };
   } catch (error) {
     return {

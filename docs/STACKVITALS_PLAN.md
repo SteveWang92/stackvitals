@@ -126,8 +126,8 @@ instead of adding to it:
 - AWS and OpenAI are reread a year back on every run, which fills the charts on the first run and
   picks up later revisions. OpenAI serves no more than the past year. Cost Explorer bills per request, so
   the adapter makes two: both billing months by service, and the daily account total.
-- GitHub Actions reports only the days its fetched runs cover completely, so a listing cut off at
-  the run limit never overwrites a full day with a partial one.
+- GitHub Actions reports only the days its listed runs cover completely, whatever `runLimit` is,
+  and counts each attempt of a re-run workflow on the day it ran.
 - Uptime is counted by a trigger on `health_checks`, because several runs on one day add up. Only
   a `failed` check counts against it.
 

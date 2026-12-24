@@ -22,10 +22,16 @@ export interface GitHubWorkflowRun {
   branch: string;
   runStartedAt: string | null;
   updatedAt: string | null;
+  /** Attempts before the latest one, which the times above describe. Absent unless the run was re-run. */
+  earlierAttempts?: Array<Pick<GitHubWorkflowRun, 'runStartedAt' | 'updatedAt'>>;
 }
 
+/** GitHub lists at most this many runs for a filtered query. */
+export const MAX_LISTED_RUNS = 1000;
+
 export interface GitHubActionsClient {
-  listWorkflowRuns: (input: { owner: string; repo: string; since: string; limit: number }) => Promise<GitHubWorkflowRun[]>;
+  // Every run created since then, newest first, up to MAX_LISTED_RUNS.
+  listWorkflowRuns: (input: { owner: string; repo: string; since: string }) => Promise<GitHubWorkflowRun[]>;
   // Latest runs of one workflow file, newest first. Resolves null when the workflow
   // does not exist (or the token cannot see it), so misconfiguration is reportable.
   listWorkflowRunsForWorkflow: (input: {
@@ -87,7 +93,7 @@ function isFailedRun(run: GitHubWorkflowRun): boolean {
   return run.status === 'completed' && Boolean(run.conclusion) && !['success', 'skipped', 'neutral'].includes(run.conclusion ?? '');
 }
 
-function durationSeconds(run: GitHubWorkflowRun): number {
+function durationSeconds(run: Pick<GitHubWorkflowRun, 'runStartedAt' | 'updatedAt'>): number {
   if (!run.runStartedAt || !run.updatedAt) {
     return 0;
   }
@@ -212,25 +218,26 @@ function targetMetrics(collection: TargetCollection, since: string, collectedAt:
 }
 
 /**
- * Runtime minutes per day, for the days the fetched runs cover completely: the lookback starts
- * partway through its first day, and a listing cut off at the run limit does so at its oldest run.
+ * Runtime minutes per day, for the days the listed runs cover completely: the lookback starts
+ * partway through its first day, and a listing cut off at GitHub's maximum does so at its oldest
+ * run. Each attempt counts on the day it ran, so re-running a workflow leaves earlier days alone.
  */
 function dailyRuntimeMetrics(
   target: GitHubActionsTarget,
   listedRuns: GitHubWorkflowRun[],
   ownRuns: GitHubWorkflowRun[],
   since: string,
-  limit: number,
   now: Date,
 ): CollectorDailyMetric[] {
-  const startDay = (run: GitHubWorkflowRun) => run.runStartedAt?.slice(0, 10) ?? '';
+  const startDay = (run: Pick<GitHubWorkflowRun, 'runStartedAt'>) => run.runStartedAt?.slice(0, 10) ?? '';
   const oldestListed = listedRuns[listedRuns.length - 1];
-  const partialDay = listedRuns.length >= limit && oldestListed ? startDay(oldestListed) : since.slice(0, 10);
+  const partialDay = listedRuns.length >= MAX_LISTED_RUNS ? startDay(oldestListed) : since.slice(0, 10);
+  const attempts = ownRuns.flatMap((run) => [run, ...(run.earlierAttempts ?? [])]);
   const metrics: CollectorDailyMetric[] = [];
 
   for (let time = Date.parse(`${partialDay}T00:00:00Z`) + 86_400_000; time <= now.getTime(); time += 86_400_000) {
     const day = new Date(time).toISOString().slice(0, 10);
-    const seconds = ownRuns.filter((run) => startDay(run) === day).reduce((total, run) => total + durationSeconds(run), 0);
+    const seconds = attempts.filter((run) => startDay(run) === day).reduce((total, run) => total + durationSeconds(run), 0);
 
     metrics.push({ projectSlug: target.projectSlug, provider: 'github', metricKey: 'github_actions_minutes', day, value: seconds / 60 });
   }
@@ -295,8 +302,9 @@ export async function collectGitHubActionsUsage(
       try {
         // GitHub-managed "dynamic" runs (Dependabot updates, CodeQL default setup) are not the
         // repository's own workflows; their failures surface as GitHub alerts, not CI health.
-        const listedRuns = await options.client.listWorkflowRuns({ owner: target.owner, repo: target.repo, since, limit });
-        const runs = listedRuns.filter((run) => run.event !== 'dynamic');
+        const listedRuns = await options.client.listWorkflowRuns({ owner: target.owner, repo: target.repo, since });
+        const ownRuns = listedRuns.filter((run) => run.event !== 'dynamic');
+        const runs = ownRuns.slice(0, limit);
 
         let deployRuns: GitHubWorkflowRun[] | null | undefined;
         if (target.deployWorkflow) {
@@ -328,7 +336,7 @@ export async function collectGitHubActionsUsage(
 
         resources.push(...targetResources(collection));
         metrics.push(...targetMetrics(collection, since, collectedAt));
-        dailyMetrics.push(...dailyRuntimeMetrics(target, listedRuns, runs, since, limit, options.now ?? new Date()));
+        dailyMetrics.push(...dailyRuntimeMetrics(target, listedRuns, ownRuns, since, options.now ?? new Date()));
       } catch (error) {
         const message = getErrorMessage(error, 'GitHub Actions collection failed');
 

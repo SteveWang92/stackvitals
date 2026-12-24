@@ -2,6 +2,7 @@ import type {
   CollectorAdapterResult,
   CollectorCost,
   CollectorDailyMetric,
+  CollectorError,
   CollectorMetric,
   CollectorResource,
   ProviderAdapter,
@@ -144,13 +145,16 @@ function dailyMetrics(usageBuckets: OpenAiUsageBucket[], costBuckets: OpenAiCost
         results.map((result) => result.requests),
       ),
     ]),
-    ...costBuckets.map(({ startTime, results }) =>
-      metric(
-        'cost_usd',
-        startTime,
-        results.map((result) => result.amountUsd),
+    // A day with an amount that could not be read has no known total.
+    ...costBuckets
+      .filter(({ results }) => results.every((result) => result.amountUsd !== null))
+      .map(({ startTime, results }) =>
+        metric(
+          'cost_usd',
+          startTime,
+          results.map((result) => result.amountUsd),
+        ),
       ),
-    ),
   ];
 }
 
@@ -362,8 +366,20 @@ export async function collectOpenAiUsage(options: OpenAiUsageOptions): Promise<C
   const lastMonthPeriod = getLastMonthPeriod(options);
 
   try {
-    const range = { startTime: historyStart(options.now), endTime: costPeriod.end };
-    const [usageBuckets, costBuckets] = await Promise.all([options.client.getUsage(range), options.client.getCosts(range)]);
+    const recentStart = Math.min(lastMonthPeriod.start, usagePeriod.start);
+    const fetchRange = (startTime: number, endTime: number) =>
+      Promise.all([options.client.getUsage({ startTime, endTime }), options.client.getCosts({ startTime, endTime })]);
+    const [usageBuckets, costBuckets] = await fetchRange(recentStart, costPeriod.end);
+    const daily = dailyMetrics(usageBuckets, costBuckets);
+    const errors: CollectorError[] = [];
+
+    // Only the charts need the older months, so losing them must not cost the current figures.
+    try {
+      daily.push(...dailyMetrics(...(await fetchRange(historyStart(options.now), recentStart))));
+    } catch (error) {
+      errors.push({ message: getErrorMessage(error, 'OpenAI usage history collection failed'), retryable: true });
+    }
+
     const usage = aggregateUsage(bucketsWithin(usageBuckets, usagePeriod), options.apiKeyLabels);
     const lastMonthUsage = aggregateUsage(bucketsWithin(usageBuckets, lastMonthPeriod), options.apiKeyLabels);
     const costs = costRows(bucketsWithin(costBuckets, costPeriod), costPeriod, collectedAt, 'current');
@@ -375,7 +391,7 @@ export async function collectOpenAiUsage(options: OpenAiUsageOptions): Promise<C
       costMetric(costs, collectedAt, 'openai_spend_usd', 'current'),
       costMetric(lastMonthCosts, collectedAt, 'openai_last_month_spend_usd', 'last_month'),
     ];
-    const status = allCosts.some((cost) => cost.amountUsd === null) ? 'partial_success' : 'success';
+    const status = errors.length > 0 || allCosts.some((cost) => cost.amountUsd === null) ? 'partial_success' : 'success';
 
     return {
       provider: 'openai',
@@ -387,8 +403,8 @@ export async function collectOpenAiUsage(options: OpenAiUsageOptions): Promise<C
       metrics,
       costs: allCosts,
       healthChecks: [],
-      dailyMetrics: dailyMetrics(usageBuckets, costBuckets),
-      errors: [],
+      dailyMetrics: daily,
+      errors,
     };
   } catch (error) {
     return {

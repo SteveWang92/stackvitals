@@ -142,6 +142,18 @@ describe('collectAwsCostExplorer', () => {
     });
   });
 
+  it('keeps the monthly costs when only the daily request fails', async () => {
+    const client = createClient([{ serviceName: 'AWS Amplify', amount: '3.14' }]);
+    const { getCostAndUsage } = client;
+    client.getCostAndUsage = (input) => (input.Granularity === 'DAILY' ? Promise.reject(new Error('throttled')) : getCostAndUsage(input));
+
+    const result = await collectAwsCostExplorer({ client, now: new Date('2026-06-27T12:00:00.000Z') });
+
+    expect(result.status).toBe('partial_success');
+    expect(result.errors).toEqual([{ message: 'throttled', retryable: true }]);
+    expect(result.costs).toHaveLength(1);
+  });
+
   it('returns failed result when Cost Explorer throws', async () => {
     const result = await collectAwsCostExplorer({
       client: { getCostAndUsage: vi.fn().mockRejectedValue(new Error('AccessDeniedException')) },
