@@ -1,15 +1,15 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type {
   CollectorRunSummary,
-  CostPoint,
   CostSnapshot,
   DomainSummary,
   GitHubActionsUsageSummary,
   OpenAiUsageSummary,
+  PeriodMetric,
   ProjectStatus,
 } from '../types';
 import { collectorRunSummaries } from './dashboard/collectorRuns';
-import { buildMtdCostSeries, costTotal, currentMonthBounds, isPeriodRow, lastMonthBounds, latestCostRows } from './dashboard/costs';
+import { costTotal, currentMonthBounds, isPeriodRow, lastMonthBounds, latestCostRows } from './dashboard/costs';
 import { buildDomainSummaries } from './dashboard/domains';
 import { HISTORY_WINDOW_DAYS, historySince } from './dashboard/history';
 import { projectFromRows } from './dashboard/projects';
@@ -20,16 +20,16 @@ import type {
   CostSnapshotRow,
   HealthCheckHistoryRow,
   HealthCheckRow,
+  MetricPeriodRow,
   MetricSnapshotRow,
   ProjectRow,
   ResourceRow,
 } from './dashboard/rows';
-import { TREND_METRIC_KEYS, githubActionsUsageSummary, openAiUsageSummary } from './dashboard/usage';
+import { githubActionsUsageSummary, openAiUsageSummary } from './dashboard/usage';
 
 // The aggregation itself lives in ./dashboard/*, split by the shape it produces. This module is
 // the read boundary: it owns the Supabase queries and assembles their results into DashboardData.
 export { HISTORY_WINDOW_DAYS, buildProjectHistory, historySince, utcDayKey, utcDayRange } from './dashboard/history';
-export { buildMtdCostSeries } from './dashboard/costs';
 
 export interface DashboardData {
   projects: ProjectStatus[];
@@ -39,7 +39,7 @@ export interface DashboardData {
   openAiUsage: OpenAiUsageSummary;
   githubActionsUsage: GitHubActionsUsageSummary;
   lastMonthCostUsd: number | null;
-  mtdCostSeries: CostPoint[];
+  periodMetrics: PeriodMetric[];
 }
 
 async function selectRows<T>(query: PromiseLike<{ data: T[] | null; error: { message: string } | null }>): Promise<T[]> {
@@ -81,7 +81,7 @@ export async function fetchDashboardData(client: SupabaseClient): Promise<Dashbo
   // daily collector cadence; with many more projects/domains (or a much faster cadence)
   // older-but-still-current keys could fall outside the window and disappear from the
   // dashboard — raise the limits if the fleet grows.
-  const [projects, allResources, metrics, trendMetrics, costs, healthChecks, healthCheckHistory, collectorRuns] = await Promise.all([
+  const [projects, allResources, metrics, periodRows, costs, healthChecks, healthCheckHistory, collectorRuns] = await Promise.all([
     selectRows<ProjectRow>(
       client
         .from('projects')
@@ -103,21 +103,20 @@ export async function fetchDashboardData(client: SupabaseClient): Promise<Dashbo
         .order('collected_at', { ascending: false })
         .limit(1000),
     ),
-    // The Usage trend charts need the whole history window, which the newest-1000 read above
-    // does not reach, so their few metric keys get their own window-bounded read.
-    selectRows<MetricSnapshotRow>(
+    selectAllRows<MetricPeriodRow>((from, to) =>
       client
-        .from('metric_snapshots')
-        .select('project_id, metric_key, metric_value, status, metadata, collected_at, providers(key, name)')
-        .in('metric_key', TREND_METRIC_KEYS)
-        .gte('collected_at', historySince(HISTORY_WINDOW_DAYS))
-        .order('collected_at', { ascending: false })
-        // PostgREST's default max_rows; a higher limit would be capped there anyway.
-        .limit(1000),
+        .from('metric_periods')
+        .select('period, period_start, metric_key, provider, project_id, value, days')
+        .order('period')
+        .order('period_start')
+        .order('metric_key')
+        .order('provider')
+        .order('project_id')
+        .range(from, to),
     ),
-    // Bounded by billing period rather than row count: the daily-spend chart and the last-month
-    // total need every reading of the current and previous month, however many lines the fleet
-    // bills, so the read pages past PostgREST's per-request cap.
+    // Bounded by billing period rather than row count: the month-to-date and last-month totals need
+    // the latest reading of every line in both months, however many lines the fleet bills, so the
+    // read pages past PostgREST's per-request cap.
     selectAllRows<CostSnapshotRow>((from, to) =>
       client
         .from('cost_snapshots')
@@ -190,9 +189,17 @@ export async function fetchDashboardData(client: SupabaseClient): Promise<Dashbo
     domains: buildDomainSummaries(resources, metrics),
     costs: costSnapshots.sort((a, b) => b.monthToDateUsd - a.monthToDateUsd),
     collectorRuns: collectorRunSummaries(collectorRuns),
-    openAiUsage: openAiUsageSummary(metrics, costs, trendMetrics),
-    githubActionsUsage: githubActionsUsageSummary(metrics, projects, trendMetrics),
+    openAiUsage: openAiUsageSummary(metrics, costs),
+    githubActionsUsage: githubActionsUsageSummary(metrics, projects),
     lastMonthCostUsd,
-    mtdCostSeries: buildMtdCostSeries(costs),
+    periodMetrics: periodRows.map((row) => ({
+      period: row.period,
+      periodStart: row.period_start,
+      metricKey: row.metric_key,
+      provider: row.provider,
+      projectSlug: projects.find((project) => project.id === row.project_id)?.slug ?? null,
+      value: row.value,
+      days: row.days,
+    })),
   };
 }

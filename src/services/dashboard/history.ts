@@ -1,5 +1,5 @@
-import type { LatencyPoint, ProjectHistory, TrendPoint, UptimeDay } from '../../types';
-import type { HealthCheckHistoryRow, MetricSnapshotRow } from './rows';
+import type { LatencyPoint, ProjectHistory, UptimeDay } from '../../types';
+import type { HealthCheckHistoryRow } from './rows';
 
 /** How many days of latency/uptime history the dashboard reads and renders. */
 export const HISTORY_WINDOW_DAYS = 30;
@@ -108,54 +108,4 @@ export function buildProjectHistory(
     latency: buildLatencyPoints(projectChecks, days),
     uptime: buildUptimeDays(projectChecks, days),
   };
-}
-
-/**
- * Sums a metric across its per-day snapshots, one point per day from the first reading to today.
- *
- * Unlike the cost series these metrics are rolling-window totals rather than period totals, so the
- * point for a day is the value the collector reported that day, not the change since the day
- * before — a difference the chart headings have to state. Where a day holds several snapshots for
- * the same subject (a re-run), the newest wins before summing, and a day with no run stays null so
- * the chart shows a gap instead of a drop to zero.
- */
-export function buildTrendSeries(
-  rows: MetricSnapshotRow[],
-  subjectKey: (row: MetricSnapshotRow) => string,
-  scale = 1,
-  now = new Date(),
-): TrendPoint[] {
-  const latestPerDay = new Map<string, Map<string, MetricSnapshotRow>>();
-
-  for (const row of rows) {
-    const day = utcDayKey(row.collected_at);
-    const daySubjects = latestPerDay.get(day) ?? new Map<string, MetricSnapshotRow>();
-    const existing = daySubjects.get(subjectKey(row));
-
-    if (!existing || new Date(row.collected_at).getTime() > new Date(existing.collected_at).getTime()) {
-      daySubjects.set(subjectKey(row), row);
-    }
-
-    latestPerDay.set(day, daySubjects);
-  }
-
-  if (latestPerDay.size === 0) {
-    return [];
-  }
-
-  const firstDay = Array.from(latestPerDay.keys()).sort()[0];
-  const today = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
-  const spanDays = Math.round((today - Date.parse(`${firstDay}T00:00:00Z`)) / 86_400_000) + 1;
-  // Same window as the uptime history, so a collector that stopped months ago cannot stretch the
-  // chart into a strip of empty days.
-  const windowDays = Math.min(HISTORY_WINDOW_DAYS, Math.max(1, spanDays));
-
-  return utcDayRange(windowDays, now).map((day) => {
-    const daySubjects = latestPerDay.get(day);
-
-    return {
-      day,
-      value: daySubjects ? Array.from(daySubjects.values()).reduce((total, row) => total + row.metric_value!, 0) * scale : null,
-    };
-  });
 }

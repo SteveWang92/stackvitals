@@ -84,8 +84,6 @@ export interface OpenAiUsageSummary {
   lastMonthSpendUsd: number | null;
   lastSync: string | null;
   rows: OpenAiUsageRow[];
-  /** Total tokens as reported on each collection day. See `TrendPoint`. */
-  tokenSeries: TrendPoint[];
 }
 
 export interface GitHubActionsUsageRow {
@@ -109,18 +107,29 @@ export interface GitHubActionsUsageSummary {
   recentFailures: number;
   lastSync: string | null;
   rows: GitHubActionsUsageRow[];
-  /** Runtime minutes as reported on each collection day. See `TrendPoint`. */
-  runtimeSeries: TrendPoint[];
 }
 
-/**
- * One day of a trend chart. `value` is null for a day the collector recorded nothing, which the
- * charts render as a gap rather than a zero.
- */
-export interface TrendPoint {
-  /** UTC day, YYYY-MM-DD. */
-  day: string;
+export type Period = 'day' | 'week' | 'month' | 'year';
+
+/** One daily figure summed over a period. `cost_usd` and the usage keys add up; uptime divides two of them. */
+export interface PeriodMetric {
+  period: Period;
+  /** First UTC day of the period, YYYY-MM-DD. */
+  periodStart: string;
+  metricKey: string;
+  provider: ProviderKey;
+  /** Null for account-level figures. */
+  projectSlug: ProjectSlug | null;
+  value: number;
+  /** Days of the period something was recorded on. */
+  days: number;
+}
+
+/** One bar of a period chart. `value` is null when nothing was recorded, which is not a zero. */
+export interface PeriodPoint {
+  start: string;
   value: number | null;
+  days: number;
 }
 
 export interface LatencyPoint {
@@ -148,13 +157,6 @@ export interface ProjectHistory {
   latency: LatencyPoint[];
   /** One entry per day in the window, oldest first, gaps included. */
   uptime: UptimeDay[];
-}
-
-export interface CostPoint {
-  /** UTC day, YYYY-MM-DD. */
-  day: string;
-  /** Cumulative month-to-date spend as of that collection day, not daily spend. */
-  cumulativeUsd: number;
 }
 
 export interface ProjectStatus {

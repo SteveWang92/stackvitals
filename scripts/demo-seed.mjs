@@ -12,14 +12,14 @@
  *   - collectors: success, partial_success, failed, skipped, and a run that never finished
  *   - collector errors: project-scoped, unscoped, and one suppressed by a newer successful run
  *   - usage: multi-key/multi-model OpenAI roll-ups incl. last month; GitHub Actions with failures
- *   - trends: enough collection days for the usage charts, including a day the collector missed
- *   - costs: account-level lines incl. per-model OpenAI billing, last-month total, and a
- *     month-to-date series with uneven daily amounts (a smooth curve would draw the daily-spend
- *     chart as a straight line)
+ *   - costs: account-level lines incl. per-model OpenAI billing, and last month's total
+ *   - daily metrics: over a year of spend, usage and uptime for the day/week/month/year charts,
+ *     with a week nothing was collected
  *   - domains: healthy, expiring-soon, and a pending zone with no expiration data
  *
  * Everything written here is tagged so re-seeding replaces it: `metadata.seed = 'demo'` on snapshot
- * rows, a `demo-` external-id prefix on resources. Rows you added by hand are left alone.
+ * rows, a `demo-` external-id prefix on resources. Rows you added by hand are left alone, except
+ * account-level daily metrics, which hold one row per day and are written over.
  */
 
 import { spawnSync } from 'node:child_process';
@@ -28,20 +28,10 @@ import { readFileSync } from 'node:fs';
 const DEMO_SEED_TAG = 'demo';
 const HISTORY_DAYS = 30;
 const COLLECTION_DAYS = 3;
-/**
- * Enough to reach the 1st of the month, so the daily-spend chart starts with real collections
- * rather than the flat averaged lead-in the read layer draws before the first one. Kept under the
- * read layer's 400-row cost_snapshots window: 11 keys x 28 days + 11 last month.
- */
-const COST_SERIES_DAYS = 28;
-/**
- * The usage trend charts need more days than the rest of the fixture, so OpenAI and GitHub Actions
- * metrics carry on past COLLECTION_DAYS. Costed against the read layer's 1000-row metric window:
- * roughly 44 rows a day here, which leaves room for the per-project metrics.
- */
-const USAGE_TREND_DAYS = 12;
-/** One day in the usage window with no collector run, so the charts have a gap to render. */
-const USAGE_GAP_DAY = 5;
+/** Past the 12 months the monthly chart shows, so the yearly chart has a second bar. */
+const DAILY_METRIC_DAYS = 400;
+/** Days back from today that no collector run covered, so the charts have an empty period to render. */
+const DAILY_METRIC_GAP = { from: 60, to: 73 };
 
 /** Deterministic pseudo-jitter — the same day always seeds the same numbers. */
 function jitter(index, seed) {
@@ -411,16 +401,7 @@ function githubMetricRows(project, projectId, at, dayOffset) {
   const rows = [
     metric(projectId, 'github', 'github_actions_recent_run_count', profile.runs - dayOffset, 'healthy', shared, at),
     metric(projectId, 'github', 'github_actions_recent_failure_count', profile.failures, failed ? 'failed' : 'healthy', shared, at),
-    metric(
-      projectId,
-      'github',
-      'github_actions_recent_duration_seconds',
-      // Varies by day: a constant would draw the runtime trend as a flat line.
-      Math.round(profile.seconds * (1 - dayOffset * 0.02) * (0.82 + jitter(dayOffset, profile.runs) * 0.3)),
-      'healthy',
-      shared,
-      at,
-    ),
+    metric(projectId, 'github', 'github_actions_recent_duration_seconds', profile.seconds, 'healthy', shared, at),
     metric(projectId, 'github', 'github_actions_latest_run_status', 1, failed ? 'failed' : 'healthy', latestRun, at),
     metric(projectId, 'github', 'github_actions_scheduled_run_count', profile.scheduled, 'healthy', shared, at),
     metric(projectId, 'github', 'github_actions_scheduled_failure_count', profile.scheduledFailures, 'healthy', shared, at),
@@ -447,8 +428,7 @@ function githubMetricRows(project, projectId, at, dayOffset) {
 /** Account-level OpenAI usage: project_id null, one set of rows per collection day. */
 function openAiMetricRows(now, dayOffset) {
   const at = collectedAt(now, dayOffset);
-  // Falls off towards the past with a wobble on top, so the token trend has a shape to read.
-  const decay = (1 - dayOffset * 0.035) * (0.93 + jitter(dayOffset, 3) * 0.14);
+  const decay = 1 - dayOffset * 0.035;
   const rows = [];
 
   for (const usage of OPENAI_USAGE) {
@@ -465,8 +445,8 @@ function openAiMetricRows(now, dayOffset) {
   return [
     ...rows,
     metric(null, 'openai', 'openai_spend_usd', Number((4.87 * decay).toFixed(2)), 'healthy', { period: 'current_month' }, at),
-    metric(null, 'openai', 'openai_last_month_tokens', 3_921_050, 'healthy', { period: 'last_month' }, at),
-    metric(null, 'openai', 'openai_last_month_spend_usd', 14.32, 'healthy', { period: 'last_month' }, at),
+    metric(null, 'openai', 'openai_last_month_tokens', 1_220_480, 'healthy', { period: 'last_month' }, at),
+    metric(null, 'openai', 'openai_last_month_spend_usd', 4.63, 'healthy', { period: 'last_month' }, at),
   ];
 }
 
@@ -649,20 +629,14 @@ function costRows(now) {
   const monthStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1)).toISOString().slice(0, 10);
   const lastMonthStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 1, 1)).toISOString().slice(0, 10);
   const dayOfMonth = now.getUTCDate();
-  const days = Math.min(COST_SERIES_DAYS, dayOfMonth);
+  const days = Math.min(COLLECTION_DAYS, dayOfMonth);
   const rows = [];
-  // Uneven daily amounts rather than a smooth curve: the Costs tab charts the rise between
-  // collections, and a smooth curve would flatten into a straight line there.
-  const weights = Array.from({ length: days }, (_, index) => 0.55 + jitter(index, 11) * 0.95);
-  const weightTotal = weights.reduce((total, weight) => total + weight, 0);
-  let progress = 0;
 
   for (let step = 0; step < days; step += 1) {
     const dayOffset = days - 1 - step;
     const periodEnd = dayKey(now, dayOffset);
     const at = collectedAt(now, dayOffset);
-
-    progress += weights[step] / weightTotal;
+    const progress = (dayOfMonth - dayOffset) / 30;
 
     for (const cost of COSTS) {
       rows.push({
@@ -678,7 +652,6 @@ function costRows(now) {
     }
   }
 
-  // Last month closed higher than this month's run rate, so the comparison has something to say.
   const lastMonthEnd = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1)).toISOString().slice(0, 10);
 
   for (const cost of COSTS) {
@@ -688,10 +661,52 @@ function costRows(now) {
       service_name: cost.serviceName,
       period_start: lastMonthStart,
       period_end: lastMonthEnd,
-      amount_usd: Number((cost.amountUsd * 3.28).toFixed(4)),
+      amount_usd: Number((cost.amountUsd * 0.95).toFixed(4)),
       metadata: { seed: DEMO_SEED_TAG },
       collected_at: new Date(`${lastMonthEnd}T23:40:00.000Z`).toISOString(),
     });
+  }
+
+  return rows;
+}
+
+/**
+ * One value per day, growing over the year with an uneven day to day. The last 30 days of uptime
+ * are left out: inserting the health checks makes the database count those itself.
+ */
+function dailyMetricRows(now, projectIds) {
+  const rows = [];
+
+  for (let dayOffset = 0; dayOffset < DAILY_METRIC_DAYS; dayOffset += 1) {
+    if (dayOffset >= DAILY_METRIC_GAP.from && dayOffset <= DAILY_METRIC_GAP.to) {
+      continue;
+    }
+
+    const day = dayKey(now, dayOffset);
+    const growth = 1 - (dayOffset / DAILY_METRIC_DAYS) * 0.55;
+    const add = (provider, metricKey, value, projectId = null) =>
+      rows.push({ day, provider, project_id: projectId, metric_key: metricKey, value: Number(value.toFixed(4)) });
+    const uneven = (monthlyTotal, seed) => (monthlyTotal / 30) * growth * (0.5 + jitter(dayOffset, seed));
+
+    add('aws', 'cost_usd', uneven(11.73, 11));
+    add('openai', 'cost_usd', uneven(4.87, 23));
+    add('openai', 'openai_tokens', Math.round(uneven(1_284_720, 41)));
+    add('openai', 'openai_requests', Math.round(uneven(1_842, 43)));
+
+    for (const project of PROJECTS) {
+      const projectId = projectIds.get(project.slug);
+
+      if (project.repository) {
+        add('github', 'github_actions_minutes', uneven(24, project.sortOrder), projectId);
+      }
+
+      if (project.history && dayOffset >= HISTORY_DAYS) {
+        const failed = jitter(dayOffset, project.latencyMs) > 0.985;
+
+        add('http', 'http_checks', 2, projectId);
+        add('http', 'http_checks_passed', failed ? 1 : 2, projectId);
+      }
+    }
   }
 
   return rows;
@@ -842,11 +857,11 @@ function restClient(apiUrl, serviceKey) {
   };
 }
 
-async function insertAll(request, table, rows, providerIds) {
+async function insertAll(request, table, rows, providerIds, prefer = 'return=minimal') {
   const resolved = rows.map(({ provider, ...row }) => (provider === undefined ? row : { ...row, provider_id: providerIds.get(provider) }));
 
   for (let start = 0; start < resolved.length; start += 200) {
-    await request(table, { method: 'POST', body: resolved.slice(start, start + 200), prefer: 'return=minimal' });
+    await request(table, { method: 'POST', body: resolved.slice(start, start + 200), prefer });
   }
 
   return resolved.length;
@@ -885,6 +900,7 @@ export async function seedDemoData({ apiUrl, serviceKey }, now = new Date()) {
   runLocalSql(
     [
       `delete from public.health_checks where project_id in (select id from public.projects where slug in (${slugList}));`,
+      `delete from public.daily_metrics where project_id in (select id from public.projects where slug in (${slugList}));`,
       `delete from public.metric_snapshots where metadata->>'seed' = '${DEMO_SEED_TAG}';`,
       `delete from public.cost_snapshots where metadata->>'seed' = '${DEMO_SEED_TAG}';`,
       `delete from public.collector_runs where metadata->>'seed' = '${DEMO_SEED_TAG}';`,
@@ -899,27 +915,13 @@ export async function seedDemoData({ apiUrl, serviceKey }, now = new Date()) {
   ];
   const metrics = [];
 
-  // Usage metrics run further back than the rest so the Usage tab charts have a trend to draw;
-  // everything else only needs enough days to exercise dedup-to-latest.
-  for (let dayOffset = USAGE_TREND_DAYS - 1; dayOffset >= 0; dayOffset -= 1) {
-    if (dayOffset === USAGE_GAP_DAY) {
-      continue;
-    }
-
-    if (dayOffset < COLLECTION_DAYS) {
-      metrics.push(
-        ...PROJECTS.flatMap((project) => projectMetricRows(project, projectIds.get(project.slug), now, dayOffset)),
-        ...cloudflareMetricRows(now, dayOffset),
-      );
-    } else {
-      metrics.push(
-        ...PROJECTS.flatMap((project) =>
-          project.repository ? githubMetricRows(project, projectIds.get(project.slug), collectedAt(now, dayOffset), dayOffset) : [],
-        ),
-      );
-    }
-
-    metrics.push(...openAiMetricRows(now, dayOffset));
+  // Enough days to exercise dedup-to-latest.
+  for (let dayOffset = COLLECTION_DAYS - 1; dayOffset >= 0; dayOffset -= 1) {
+    metrics.push(
+      ...PROJECTS.flatMap((project) => projectMetricRows(project, projectIds.get(project.slug), now, dayOffset)),
+      ...cloudflareMetricRows(now, dayOffset),
+      ...openAiMetricRows(now, dayOffset),
+    );
   }
 
   // Acme Site's database went quiet four days ago: last known healthy, but stale.
@@ -942,6 +944,13 @@ export async function seedDemoData({ apiUrl, serviceKey }, now = new Date()) {
     health_checks: await insertAll(request, 'health_checks', healthChecks, providerIds),
     metric_snapshots: await insertAll(request, 'metric_snapshots', metrics, providerIds),
     cost_snapshots: await insertAll(request, 'cost_snapshots', costRows(now), providerIds),
+    daily_metrics: await insertAll(
+      request,
+      'daily_metrics?on_conflict=day,provider_id,project_id,metric_key',
+      dailyMetricRows(now, projectIds),
+      providerIds,
+      'resolution=merge-duplicates,return=minimal',
+    ),
     collector_runs: await insertAll(request, 'collector_runs', collectorRunRows(now), providerIds),
   };
 

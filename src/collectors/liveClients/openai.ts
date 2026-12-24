@@ -21,8 +21,10 @@ interface OpenAiUsageResponseBucket {
   results?: OpenAiUsageResponseResult[];
 }
 
-interface OpenAiUsageResponse {
-  data?: OpenAiUsageResponseBucket[];
+interface OpenAiPage<T> {
+  data?: T[];
+  has_more?: boolean;
+  next_page?: string | null;
 }
 
 interface OpenAiCostAmount {
@@ -40,10 +42,6 @@ interface OpenAiCostResponseBucket {
   start_time?: number;
   end_time?: number;
   results?: OpenAiCostResponseResult[];
-}
-
-interface OpenAiCostResponse {
-  data?: OpenAiCostResponseBucket[];
 }
 
 function requestUrl(path: string, params: Record<string, string | number | string[]>): string {
@@ -113,34 +111,54 @@ export function createLiveOpenAiUsageClient(apiKey: string): OpenAiUsageClient {
     return JSON.parse(text) as T;
   }
 
-  // Both endpoints use daily buckets with limit: 31 and no pagination, so at most 31 days
-  // of data come back per call; readCollectorConfig rejects a longer openAi.usageLookbackDays.
-  return {
-    getUsage: async ({ startTime, endTime }) => {
-      const response = await request<OpenAiUsageResponse>('/v1/organization/usage/completions', {
+  /** Follows next_page to the end of the range; `limit` is each endpoint's largest page of daily buckets. */
+  async function requestBuckets<T>(path: string, startTime: number, endTime: number, groupBy: string[], limit: number): Promise<T[]> {
+    const buckets: T[] = [];
+    let page: string | null | undefined;
+
+    do {
+      const response = await request<OpenAiPage<T>>(path, {
         start_time: startTime,
         end_time: endTime,
         bucket_width: '1d',
-        group_by: ['api_key_id', 'model'],
-        limit: 31,
+        group_by: groupBy,
+        limit,
+        ...(page ? { page } : {}),
       });
 
-      return (response.data ?? []).map<OpenAiUsageBucket>((bucket) => ({
+      buckets.push(...(response.data ?? []));
+      page = response.has_more ? response.next_page : null;
+    } while (page);
+
+    return buckets;
+  }
+
+  return {
+    getUsage: async ({ startTime, endTime }) => {
+      const buckets = await requestBuckets<OpenAiUsageResponseBucket>(
+        '/v1/organization/usage/completions',
+        startTime,
+        endTime,
+        ['api_key_id', 'model'],
+        31,
+      );
+
+      return buckets.map<OpenAiUsageBucket>((bucket) => ({
         startTime: bucket.start_time ?? startTime,
         endTime: bucket.end_time ?? endTime,
         results: (bucket.results ?? []).map(normalizeUsageResult),
       }));
     },
     getCosts: async ({ startTime, endTime }) => {
-      const response = await request<OpenAiCostResponse>('/v1/organization/costs', {
-        start_time: startTime,
-        end_time: endTime,
-        bucket_width: '1d',
-        group_by: ['line_item', 'project_id'],
-        limit: 31,
-      });
+      const buckets = await requestBuckets<OpenAiCostResponseBucket>(
+        '/v1/organization/costs',
+        startTime,
+        endTime,
+        ['line_item', 'project_id'],
+        180,
+      );
 
-      return (response.data ?? []).map<OpenAiCostBucket>((bucket) => ({
+      return buckets.map<OpenAiCostBucket>((bucket) => ({
         startTime: bucket.start_time ?? startTime,
         endTime: bucket.end_time ?? endTime,
         results: (bucket.results ?? []).map(normalizeCostResult),

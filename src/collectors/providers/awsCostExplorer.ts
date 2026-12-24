@@ -1,14 +1,16 @@
-import type { CollectorAdapterResult, CollectorCost, ProviderAdapter } from '../types';
+import type { CollectorAdapterResult, CollectorCost, CollectorDailyMetric, ProviderAdapter } from '../types';
 import { getErrorMessage } from '../errorMessage';
+
+export interface CostExplorerMetrics {
+  UnblendedCost?: {
+    Amount?: string;
+    Unit?: string;
+  };
+}
 
 export interface CostExplorerGroup {
   Keys: string[];
-  Metrics?: {
-    UnblendedCost?: {
-      Amount?: string;
-      Unit?: string;
-    };
-  };
+  Metrics?: CostExplorerMetrics;
 }
 
 export interface CostExplorerResultByTime {
@@ -17,14 +19,16 @@ export interface CostExplorerResultByTime {
     End?: string;
   };
   Groups?: CostExplorerGroup[];
+  /** Set instead of Groups when the request is not grouped. */
+  Total?: CostExplorerMetrics;
 }
 
 export interface CostExplorerClient {
   getCostAndUsage: (input: {
     TimePeriod: { Start: string; End: string };
-    Granularity: 'MONTHLY';
+    Granularity: 'MONTHLY' | 'DAILY';
     Metrics: ['UnblendedCost'];
-    GroupBy: [{ Type: 'DIMENSION'; Key: 'SERVICE' }];
+    GroupBy?: [{ Type: 'DIMENSION'; Key: 'SERVICE' }];
   }) => Promise<{ ResultsByTime?: CostExplorerResultByTime[] }>;
 }
 
@@ -53,8 +57,8 @@ function getLastMonthPeriod(now = new Date()): { start: string; end: string } {
   };
 }
 
-function parseAmount(group: CostExplorerGroup): number | null {
-  const amount = group.Metrics?.UnblendedCost?.Amount;
+function parseAmount(metrics: CostExplorerMetrics | undefined): number | null {
+  const amount = metrics?.UnblendedCost?.Amount;
 
   if (amount === undefined) {
     return null;
@@ -72,7 +76,7 @@ function buildCostRows(
   metricPeriod: 'current' | 'last_month',
 ): CollectorCost[] {
   const serviceName = group.Keys[0] ?? 'Unknown AWS Service';
-  const amountUsd = parseAmount(group);
+  const amountUsd = parseAmount(group.Metrics);
 
   return [
     {
@@ -91,24 +95,46 @@ function buildCostRows(
   ];
 }
 
-async function collectCostPeriod(
+/** Both billing months come from one request, since Cost Explorer charges for each. */
+async function collectMonthlyCosts(
   options: AwsCostExplorerOptions,
-  period: { start: string; end: string },
-  metricPeriod: 'current' | 'last_month',
+  current: { start: string; end: string },
+  lastMonth: { start: string; end: string },
   collectedAt: string,
-): Promise<CollectorCost[]> {
+): Promise<{ costs: CollectorCost[]; lastMonthCosts: CollectorCost[] }> {
   const response = await options.client.getCostAndUsage({
-    TimePeriod: {
-      Start: period.start,
-      End: period.end,
-    },
+    TimePeriod: { Start: lastMonth.start, End: current.end },
     Granularity: 'MONTHLY',
     Metrics: ['UnblendedCost'],
     GroupBy: [{ Type: 'DIMENSION', Key: 'SERVICE' }],
   });
-  const groups = response.ResultsByTime?.flatMap((result) => result.Groups ?? []) ?? [];
+  const rows = (period: { start: string; end: string }, metricPeriod: 'current' | 'last_month') =>
+    (response.ResultsByTime ?? [])
+      .filter((result) => result.TimePeriod?.Start === period.start)
+      .flatMap((result) => result.Groups ?? [])
+      .flatMap((group) => buildCostRows(group, period, collectedAt, metricPeriod));
 
-  return groups.flatMap((group) => buildCostRows(group, period, collectedAt, metricPeriod));
+  return { costs: rows(current, 'current'), lastMonthCosts: rows(lastMonth, 'last_month') };
+}
+
+/**
+ * Account spend per day from the start of the same month last year. Rereading the whole range costs
+ * one request, fills the charts on the first run, and picks up AWS's later revisions of a day.
+ */
+async function collectDailyCosts(options: AwsCostExplorerOptions, end: string): Promise<CollectorDailyMetric[]> {
+  const now = options.now ?? new Date();
+  const response = await options.client.getCostAndUsage({
+    TimePeriod: { Start: new Date(Date.UTC(now.getUTCFullYear() - 1, now.getUTCMonth(), 1)).toISOString().slice(0, 10), End: end },
+    Granularity: 'DAILY',
+    Metrics: ['UnblendedCost'],
+  });
+
+  return (response.ResultsByTime ?? []).flatMap((result) => {
+    const day = result.TimePeriod?.Start;
+    const value = parseAmount(result.Total);
+
+    return day === undefined || value === null ? [] : [{ provider: 'aws' as const, metricKey: 'cost_usd', day, value }];
+  });
 }
 
 export async function collectAwsCostExplorer(options: AwsCostExplorerOptions): Promise<CollectorAdapterResult> {
@@ -118,9 +144,9 @@ export async function collectAwsCostExplorer(options: AwsCostExplorerOptions): P
   const lastMonthPeriod = getLastMonthPeriod(options.now);
 
   try {
-    const [costs, lastMonthCosts] = await Promise.all([
-      collectCostPeriod(options, period, 'current', collectedAt),
-      collectCostPeriod(options, lastMonthPeriod, 'last_month', collectedAt),
+    const [{ costs, lastMonthCosts }, dailyMetrics] = await Promise.all([
+      collectMonthlyCosts(options, period, lastMonthPeriod, collectedAt),
+      collectDailyCosts(options, period.end),
     ]);
     const allCosts = [...costs, ...lastMonthCosts];
 
@@ -134,6 +160,7 @@ export async function collectAwsCostExplorer(options: AwsCostExplorerOptions): P
       metrics: [],
       costs: allCosts,
       healthChecks: [],
+      dailyMetrics,
       errors: [],
     };
   } catch (error) {

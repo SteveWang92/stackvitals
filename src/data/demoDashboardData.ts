@@ -1,6 +1,11 @@
 import { HISTORY_WINDOW_DAYS, utcDayRange } from '../services/dashboardData';
 import type { DashboardData } from '../services/dashboardData';
-import type { CostPoint, ProjectHistory, ProjectStatus, TrendPoint } from '../types';
+import { PERIODS, periodStart } from '../lib/periods';
+import type { PeriodMetric, ProjectHistory, ProjectStatus } from '../types';
+
+const DEMO_PERIOD_DAYS = 400;
+/** How much of a month's bill has accrued, so the month-to-date figures agree with the charts. */
+const monthProgress = new Date().getUTCDate() / 30;
 
 function hoursAgo(hours: number): string {
   return new Date(Date.now() - hours * 60 * 60 * 1000).toISOString();
@@ -54,40 +59,44 @@ function demoHistory(baseMs: number, options: { degradedDay?: number; gapDay?: n
 }
 
 /**
- * Cumulative month-to-date spend, one point per collection day, ending exactly at the MTD total.
- * Built by accumulating uneven daily amounts rather than a smooth curve: the Costs tab charts the
- * day-over-day rise, and a smooth curve would flatten into a straight line there.
+ * Fictional figures for each of the last 400 days, summed into periods the way the metric_periods
+ * view does. `monthlyTotal` sets the scale; usage climbs over the year so the longer views have a
+ * shape to read.
  */
-function demoMtdCostSeries(total: number): CostPoint[] {
-  const now = new Date();
-  const dayOfMonth = now.getUTCDate();
-  const weights = Array.from({ length: dayOfMonth }, (_, index) => 0.55 + jitter(index, total) * 0.95);
-  const weightTotal = weights.reduce((sum, weight) => sum + weight, 0);
-  let running = 0;
+function demoPeriodMetrics(
+  metricKey: string,
+  provider: PeriodMetric['provider'],
+  valueOn: (index: number) => number,
+  projectSlug: string | null = null,
+): PeriodMetric[] {
+  const totals = new Map<string, PeriodMetric>();
 
-  return weights.map((weight, index) => {
-    running += (total * weight) / weightTotal;
+  utcDayRange(DEMO_PERIOD_DAYS).forEach((day, index) => {
+    for (const { id: period } of PERIODS) {
+      const start = periodStart(new Date(`${day}T00:00:00Z`), period);
+      const key = `${period}:${start}`;
+      const total = totals.get(key) ?? { period, periodStart: start, metricKey, provider, projectSlug, value: 0, days: 0 };
 
-    return {
-      day: new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), index + 1)).toISOString().slice(0, 10),
-      cumulativeUsd: Number(running.toFixed(2)),
-    };
+      total.value += valueOn(index);
+      total.days += 1;
+      totals.set(key, total);
+    }
   });
+
+  return Array.from(totals.values());
 }
 
-/**
- * A usage trend that climbs to `latest` on the newest day, so the chart and the summary tile above
- * it agree. `gapDay` is an index into the window (0 = oldest) and models a day the collector never
- * ran, which the chart must render as a break rather than a drop to zero.
- */
-function demoTrendSeries(days: number, latest: number, seed: number, gapDay?: number): TrendPoint[] {
-  const shape = Array.from({ length: days }, (_, index) => 0.58 + (index / days) * 0.42 + jitter(index, seed) * 0.14);
-  const scale = latest / shape[days - 1];
+/** An uneven daily share of a monthly total that has grown to `monthlyTotal` over the year. */
+function demoDaily(monthlyTotal: number, seed: number): (index: number) => number {
+  return (index) => (monthlyTotal / 30) * (0.45 + (index / DEMO_PERIOD_DAYS) * 0.55) * (0.5 + jitter(index, seed));
+}
 
-  return utcDayRange(days).map((day, index) => ({
-    day,
-    value: index === gapDay ? null : Number((shape[index] * scale).toFixed(2)),
-  }));
+/** One check a day, with a few failures spread over the year for the uptime percentage to show. */
+function demoUptime(projectSlug: string, failedDays: number[]): PeriodMetric[] {
+  return [
+    ...demoPeriodMetrics('http_checks', 'http', () => 1, projectSlug),
+    ...demoPeriodMetrics('http_checks_passed', 'http', (index) => (failedDays.includes(index) ? 0 : 1), projectSlug),
+  ];
 }
 
 const acmeSite: ProjectStatus = {
@@ -403,15 +412,15 @@ export const demoDashboardData: DashboardData = {
   // Account-level, never per project. OpenAI bills a line per model and direction, which is what
   // the real cost API returns; the total across them matches openAiUsage.spendUsd.
   costs: [
-    { provider: 'amplify', serviceName: 'AWS Amplify hosting', monthToDateUsd: 3.83 },
-    { provider: 'openai', serviceName: 'gpt-4o-mini-2026-02-11, input', monthToDateUsd: 2.1 },
-    { provider: 'openai', serviceName: 'gpt-4o-mini-2026-02-11, output', monthToDateUsd: 1.05 },
-    { provider: 'aws', serviceName: 'Route 53 hosted zones', monthToDateUsd: 1.0 },
-    { provider: 'openai', serviceName: 'gpt-4o-2026-01-24, input', monthToDateUsd: 0.86 },
-    { provider: 'openai', serviceName: 'gpt-4o-2026-01-24, output', monthToDateUsd: 0.44 },
-    { provider: 'aws', serviceName: 'Tax', monthToDateUsd: 0.38 },
-    { provider: 'openai', serviceName: 'o4-mini-2026-03-17, input', monthToDateUsd: 0.28 },
-    { provider: 'openai', serviceName: 'o4-mini-2026-03-17, output', monthToDateUsd: 0.14 },
+    { provider: 'amplify', serviceName: 'AWS Amplify hosting', monthToDateUsd: 3.83 * monthProgress },
+    { provider: 'openai', serviceName: 'gpt-4o-mini-2026-02-11, input', monthToDateUsd: 2.1 * monthProgress },
+    { provider: 'openai', serviceName: 'gpt-4o-mini-2026-02-11, output', monthToDateUsd: 1.05 * monthProgress },
+    { provider: 'aws', serviceName: 'Route 53 hosted zones', monthToDateUsd: 1.0 * monthProgress },
+    { provider: 'openai', serviceName: 'gpt-4o-2026-01-24, input', monthToDateUsd: 0.86 * monthProgress },
+    { provider: 'openai', serviceName: 'gpt-4o-2026-01-24, output', monthToDateUsd: 0.44 * monthProgress },
+    { provider: 'aws', serviceName: 'Tax', monthToDateUsd: 0.38 * monthProgress },
+    { provider: 'openai', serviceName: 'o4-mini-2026-03-17, input', monthToDateUsd: 0.28 * monthProgress },
+    { provider: 'openai', serviceName: 'o4-mini-2026-03-17, output', monthToDateUsd: 0.14 * monthProgress },
     // Kept at zero on purpose: a cost line with nothing billed must not pad the table.
     { provider: 'resend', serviceName: 'Resend email', monthToDateUsd: 0 },
   ],
@@ -505,11 +514,10 @@ export const demoDashboardData: DashboardData = {
     totalTokens: 1_284_720,
     cachedInputTokens: 312_400,
     requests: 1_842,
-    spendUsd: 4.87,
-    lastMonthTokens: 3_921_050,
-    lastMonthSpendUsd: 14.32,
+    spendUsd: 4.87 * monthProgress,
+    lastMonthTokens: 1_220_480,
+    lastMonthSpendUsd: 4.63,
     lastSync: hoursAgo(3),
-    tokenSeries: demoTrendSeries(14, 1_284_720, 41, 6),
     rows: [
       {
         apiKeyLabel: 'acme-site-prod',
@@ -543,7 +551,6 @@ export const demoDashboardData: DashboardData = {
     recentRuns: 58,
     recentFailures: 2,
     lastSync: hoursAgo(3),
-    runtimeSeries: demoTrendSeries(14, 96.4, 17),
     rows: [
       {
         projectSlug: 'acme_site',
@@ -603,6 +610,16 @@ export const demoDashboardData: DashboardData = {
       },
     ],
   },
-  lastMonthCostUsd: 33.06,
-  mtdCostSeries: demoMtdCostSeries(10.08),
+  lastMonthCostUsd: 9.68,
+  periodMetrics: [
+    ...demoPeriodMetrics('cost_usd', 'aws', demoDaily(5.21, 11)),
+    ...demoPeriodMetrics('cost_usd', 'openai', demoDaily(4.87, 23)),
+    ...demoPeriodMetrics('openai_tokens', 'openai', (index) => Math.round(demoDaily(1_284_720, 41)(index))),
+    ...demoPeriodMetrics('openai_requests', 'openai', (index) => Math.round(demoDaily(1_842, 43)(index))),
+    ...demoPeriodMetrics('github_actions_minutes', 'github', demoDaily(96, 17)),
+    ...demoUptime('acme_site', [131]),
+    ...demoUptime('todo_app', [88, 89, 240]),
+    ...demoUptime('recipe_box', [52, 173, 174, 175, 301, 366]),
+    ...demoUptime('status_hub', []),
+  ],
 };

@@ -1,4 +1,4 @@
-import type { CollectorRunSummary, ProjectSlug, ProviderKey, StatusLevel } from '../../types';
+import type { CollectorRunSummary, Period, ProjectSlug, ProviderKey, StatusLevel } from '../../types';
 
 /**
  * The raw `snake_case` shapes the Supabase reads return, plus the primitives every other
@@ -69,6 +69,17 @@ export interface HealthCheckHistoryRow {
   status: StatusLevel;
   response_time_ms: number | null;
   checked_at: string;
+}
+
+/** A row of the metric_periods view, which has already summed the days. */
+export interface MetricPeriodRow {
+  period: Period;
+  period_start: string;
+  metric_key: string;
+  provider: ProviderKey;
+  project_id: string | null;
+  value: number;
+  days: number;
 }
 
 export interface CollectorRunRow {

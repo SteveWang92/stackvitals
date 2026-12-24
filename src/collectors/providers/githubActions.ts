@@ -1,5 +1,5 @@
 import type { ProjectSlug, StatusLevel } from '../../types';
-import type { CollectorAdapterResult, CollectorMetric, CollectorResource, ProviderAdapter } from '../types';
+import type { CollectorAdapterResult, CollectorDailyMetric, CollectorMetric, CollectorResource, ProviderAdapter } from '../types';
 import { getErrorMessage } from '../errorMessage';
 import { deriveResultStatus } from './resultStatus';
 
@@ -211,6 +211,33 @@ function targetMetrics(collection: TargetCollection, since: string, collectedAt:
   ];
 }
 
+/**
+ * Runtime minutes per day, for the days the fetched runs cover completely: the lookback starts
+ * partway through its first day, and a listing cut off at the run limit does so at its oldest run.
+ */
+function dailyRuntimeMetrics(
+  target: GitHubActionsTarget,
+  listedRuns: GitHubWorkflowRun[],
+  ownRuns: GitHubWorkflowRun[],
+  since: string,
+  limit: number,
+  now: Date,
+): CollectorDailyMetric[] {
+  const startDay = (run: GitHubWorkflowRun) => run.runStartedAt?.slice(0, 10) ?? '';
+  const oldestListed = listedRuns[listedRuns.length - 1];
+  const partialDay = listedRuns.length >= limit && oldestListed ? startDay(oldestListed) : since.slice(0, 10);
+  const metrics: CollectorDailyMetric[] = [];
+
+  for (let time = Date.parse(`${partialDay}T00:00:00Z`) + 86_400_000; time <= now.getTime(); time += 86_400_000) {
+    const day = new Date(time).toISOString().slice(0, 10);
+    const seconds = ownRuns.filter((run) => startDay(run) === day).reduce((total, run) => total + durationSeconds(run), 0);
+
+    metrics.push({ projectSlug: target.projectSlug, provider: 'github', metricKey: 'github_actions_minutes', day, value: seconds / 60 });
+  }
+
+  return metrics;
+}
+
 // Projects deployed by a GitHub Actions workflow (e.g. GitHub Pages) report the latest run
 // of that workflow as their deploy status, mirroring what Amplify metrics provide for
 // Amplify-hosted projects.
@@ -260,6 +287,7 @@ export async function collectGitHubActionsUsage(
   const limit = runLimit(options);
   const resources: CollectorResource[] = [];
   const metrics: CollectorMetric[] = [];
+  const dailyMetrics: CollectorDailyMetric[] = [];
   const errors: CollectorAdapterResult['errors'] = [];
 
   await Promise.all(
@@ -267,9 +295,8 @@ export async function collectGitHubActionsUsage(
       try {
         // GitHub-managed "dynamic" runs (Dependabot updates, CodeQL default setup) are not the
         // repository's own workflows; their failures surface as GitHub alerts, not CI health.
-        const runs = (await options.client.listWorkflowRuns({ owner: target.owner, repo: target.repo, since, limit })).filter(
-          (run) => run.event !== 'dynamic',
-        );
+        const listedRuns = await options.client.listWorkflowRuns({ owner: target.owner, repo: target.repo, since, limit });
+        const runs = listedRuns.filter((run) => run.event !== 'dynamic');
 
         let deployRuns: GitHubWorkflowRun[] | null | undefined;
         if (target.deployWorkflow) {
@@ -301,6 +328,7 @@ export async function collectGitHubActionsUsage(
 
         resources.push(...targetResources(collection));
         metrics.push(...targetMetrics(collection, since, collectedAt));
+        dailyMetrics.push(...dailyRuntimeMetrics(target, listedRuns, runs, since, limit, options.now ?? new Date()));
       } catch (error) {
         const message = getErrorMessage(error, 'GitHub Actions collection failed');
 
@@ -341,6 +369,7 @@ export async function collectGitHubActionsUsage(
     metrics,
     costs: [],
     healthChecks: [],
+    dailyMetrics,
     errors,
   };
 }

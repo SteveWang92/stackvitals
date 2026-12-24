@@ -122,6 +122,28 @@ describe('collectGitHubActionsUsage', () => {
     expect(JSON.stringify(result)).not.toContain('commit');
   });
 
+  it('reports runtime only for days the listed runs cover completely', async () => {
+    const target = { projectSlug: 'status_hub', owner: 'example', repo: 'status-hub' };
+    const days = async (runLimit: number) =>
+      (
+        await collectGitHubActionsUsage([target], {
+          client: createClient(),
+          now: new Date('2026-06-29T12:00:00.000Z'),
+          lookbackDays: 3,
+          runLimit,
+        })
+      ).dailyMetrics?.map(({ day, value }) => [day, value]);
+
+    // The lookback starts at noon on the 26th, so that day is left out.
+    expect(await days(25)).toEqual([
+      ['2026-06-27', 0],
+      ['2026-06-28', 2],
+      ['2026-06-29', 4],
+    ]);
+    // At the run limit the listing may be missing earlier runs from its oldest day.
+    expect(await days(2)).toEqual([['2026-06-29', 4]]);
+  });
+
   it('keeps repositories with no recent runs informational', async () => {
     const result = await collectGitHubActionsUsage([{ projectSlug: 'todo_app', owner: 'example', repo: 'todo-app' }], {
       client: createClient({ listWorkflowRuns: vi.fn().mockResolvedValue([]) }),

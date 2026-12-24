@@ -1,4 +1,11 @@
-import type { CollectorAdapterResult, CollectorCost, CollectorMetric, CollectorResource, ProviderAdapter } from '../types';
+import type {
+  CollectorAdapterResult,
+  CollectorCost,
+  CollectorDailyMetric,
+  CollectorMetric,
+  CollectorResource,
+  ProviderAdapter,
+} from '../types';
 import { getErrorMessage } from '../errorMessage';
 
 export interface OpenAiUsageBucketResult {
@@ -107,7 +114,47 @@ function getLastMonthPeriod(options: OpenAiUsageOptions): { start: number; end: 
   };
 }
 
-function safeNumber(value: number | undefined): number {
+/** The twelve months the monthly chart shows. The API rejects a start date more than a year back. */
+function historyStart(now = new Date()): number {
+  return Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 11, 1) / 1000;
+}
+
+function bucketsWithin<T extends { startTime: number }>(buckets: T[], period: { start: number; end: number }): T[] {
+  return buckets.filter((bucket) => bucket.startTime >= period.start && bucket.startTime < period.end);
+}
+
+function dailyMetrics(usageBuckets: OpenAiUsageBucket[], costBuckets: OpenAiCostBucket[]): CollectorDailyMetric[] {
+  const metric = (metricKey: string, startTime: number, values: Array<number | null | undefined>): CollectorDailyMetric => ({
+    provider: 'openai',
+    metricKey,
+    day: new Date(startTime * 1000).toISOString().slice(0, 10),
+    value: values.reduce<number>((total, value) => total + safeNumber(value), 0),
+  });
+
+  return [
+    ...usageBuckets.flatMap(({ startTime, results }) => [
+      metric(
+        'openai_tokens',
+        startTime,
+        results.flatMap((result) => [result.inputTokens, result.outputTokens]),
+      ),
+      metric(
+        'openai_requests',
+        startTime,
+        results.map((result) => result.requests),
+      ),
+    ]),
+    ...costBuckets.map(({ startTime, results }) =>
+      metric(
+        'cost_usd',
+        startTime,
+        results.map((result) => result.amountUsd),
+      ),
+    ),
+  ];
+}
+
+function safeNumber(value: number | null | undefined): number {
   return typeof value === 'number' && Number.isFinite(value) ? value : 0;
 }
 
@@ -315,16 +362,12 @@ export async function collectOpenAiUsage(options: OpenAiUsageOptions): Promise<C
   const lastMonthPeriod = getLastMonthPeriod(options);
 
   try {
-    const [usageBuckets, costBuckets, lastMonthUsageBuckets, lastMonthCostBuckets] = await Promise.all([
-      options.client.getUsage({ startTime: usagePeriod.start, endTime: usagePeriod.end }),
-      options.client.getCosts({ startTime: costPeriod.start, endTime: costPeriod.end }),
-      options.client.getUsage({ startTime: lastMonthPeriod.start, endTime: lastMonthPeriod.end }),
-      options.client.getCosts({ startTime: lastMonthPeriod.start, endTime: lastMonthPeriod.end }),
-    ]);
-    const usage = aggregateUsage(usageBuckets, options.apiKeyLabels);
-    const lastMonthUsage = aggregateUsage(lastMonthUsageBuckets, options.apiKeyLabels);
-    const costs = costRows(costBuckets, costPeriod, collectedAt, 'current');
-    const lastMonthCosts = costRows(lastMonthCostBuckets, lastMonthPeriod, collectedAt, 'last_month');
+    const range = { startTime: historyStart(options.now), endTime: costPeriod.end };
+    const [usageBuckets, costBuckets] = await Promise.all([options.client.getUsage(range), options.client.getCosts(range)]);
+    const usage = aggregateUsage(bucketsWithin(usageBuckets, usagePeriod), options.apiKeyLabels);
+    const lastMonthUsage = aggregateUsage(bucketsWithin(usageBuckets, lastMonthPeriod), options.apiKeyLabels);
+    const costs = costRows(bucketsWithin(costBuckets, costPeriod), costPeriod, collectedAt, 'current');
+    const lastMonthCosts = costRows(bucketsWithin(costBuckets, lastMonthPeriod), lastMonthPeriod, collectedAt, 'last_month');
     const allCosts = [...costs, ...lastMonthCosts];
     const metrics = [
       ...usageMetrics(usage, collectedAt, 'current'),
@@ -344,6 +387,7 @@ export async function collectOpenAiUsage(options: OpenAiUsageOptions): Promise<C
       metrics,
       costs: allCosts,
       healthChecks: [],
+      dailyMetrics: dailyMetrics(usageBuckets, costBuckets),
       errors: [],
     };
   } catch (error) {

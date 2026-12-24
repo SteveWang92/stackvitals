@@ -96,12 +96,8 @@ function createClient(options: { error?: string } = {}): OpenAiUsageClient {
   ];
 
   return {
-    getUsage: vi.fn().mockImplementation(({ startTime }) => {
-      return Promise.resolve(startTime === 1777593600 ? lastMonthUsageBuckets : currentUsageBuckets);
-    }),
-    getCosts: vi.fn().mockImplementation(({ startTime }) => {
-      return Promise.resolve(startTime === 1777593600 ? lastMonthCostBuckets : currentCostBuckets);
-    }),
+    getUsage: vi.fn().mockResolvedValue([...lastMonthUsageBuckets, ...currentUsageBuckets]),
+    getCosts: vi.fn().mockResolvedValue([...lastMonthCostBuckets, ...currentCostBuckets]),
   };
 }
 
@@ -118,22 +114,20 @@ describe('collectOpenAiUsage', () => {
       now: new Date('2026-06-28T12:00:00.000Z'),
     });
 
-    expect(client.getUsage).toHaveBeenCalledWith({
-      startTime: 1782086400,
-      endTime: 1782691200,
-    });
-    expect(client.getUsage).toHaveBeenCalledWith({
-      startTime: 1777593600,
-      endTime: 1780272000,
-    });
-    expect(client.getCosts).toHaveBeenCalledWith({
-      startTime: 1780272000,
-      endTime: 1782691200,
-    });
-    expect(client.getCosts).toHaveBeenCalledWith({
-      startTime: 1777593600,
-      endTime: 1780272000,
-    });
+    // July 1st 2025: twelve calendar months, and inside the year the API serves.
+    const history = { startTime: 1751328000, endTime: 1782691200 };
+
+    expect(client.getUsage).toHaveBeenCalledWith(history);
+    expect(client.getCosts).toHaveBeenCalledWith(history);
+    expect(result.dailyMetrics).toEqual([
+      { provider: 'openai', metricKey: 'openai_tokens', day: '2026-05-01', value: 1250 },
+      { provider: 'openai', metricKey: 'openai_requests', day: '2026-05-01', value: 14 },
+      { provider: 'openai', metricKey: 'openai_tokens', day: '2026-06-28', value: 470 },
+      { provider: 'openai', metricKey: 'openai_requests', day: '2026-06-28', value: 6 },
+      { provider: 'openai', metricKey: 'cost_usd', day: '2026-05-01', value: 0.42 },
+      { provider: 'openai', metricKey: 'cost_usd', day: '2026-06-21', value: 0.1 },
+      { provider: 'openai', metricKey: 'cost_usd', day: '2026-06-28', value: 0.01 },
+    ]);
     expect(result.status).toBe('success');
     expect(result.resources).toEqual([
       {

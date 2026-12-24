@@ -16,6 +16,7 @@ numeric order.
 | `metric_snapshots` | Status, counts, usage, latency, and deploy state over time |
 | `cost_snapshots` | Daily or monthly cost by provider/service; account-level by default |
 | `health_checks` | Uptime, HTTP status, response time, and last successful check |
+| `daily_metrics` | One value per day for the figures charted by period; never pruned |
 | `collector_runs` | Audit trail for each collection run, including errors |
 | `dashboard_users` | Email allowlist for RLS-based access control |
 
@@ -63,6 +64,8 @@ Migrations are applied in numeric order from `supabase/migrations/`:
 8. Removal of the retired Resend delivery metrics
 9. Delete privileges for snapshot retention on local or explicitly provisioned databases
 10. Project-scoped resource identity, allowing one provider resource in multiple projects
+11. Delete privilege that lets the inventory sync remove retired resources
+12. Daily metrics, their uptime trigger, and the `metric_periods` view behind the period charts
 
 Run `npm run db:reset` to reapply all migrations and seeds from scratch during development.
 Existing installations should apply every newer migration in order. Migration 008 removes retired

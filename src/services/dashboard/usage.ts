@@ -1,14 +1,6 @@
 import type { GitHubActionsUsageRow, GitHubActionsUsageSummary, OpenAiUsageRow, OpenAiUsageSummary, StatusLevel } from '../../types';
 import { costTotal, currentMonthBounds, isPeriodRow, lastMonthBounds, latestCostRows } from './costs';
-import { buildTrendSeries } from './history';
 import { latestBy, metadataText, providerKey, type CostSnapshotRow, type MetricSnapshotRow, type ProjectRow } from './rows';
-
-/**
- * The metrics the Usage trend charts plot. They are read by their own query bounded to the history
- * window, because the newest-N metric read that feeds every other view holds only about a week of
- * a typical fleet's daily snapshots.
- */
-export const TREND_METRIC_KEYS = ['openai_input_tokens', 'openai_output_tokens', 'github_actions_recent_duration_seconds'];
 
 function metadataPeriod(metadata: Record<string, unknown> | null): string | null {
   const value = metadata?.period;
@@ -30,11 +22,7 @@ function latestMetricsByKey(metrics: MetricSnapshotRow[]): Map<string, MetricSna
   return latest;
 }
 
-export function openAiUsageSummary(
-  metrics: MetricSnapshotRow[],
-  costs: CostSnapshotRow[],
-  trendMetrics: MetricSnapshotRow[],
-): OpenAiUsageSummary {
+export function openAiUsageSummary(metrics: MetricSnapshotRow[], costs: CostSnapshotRow[]): OpenAiUsageSummary {
   const latestByUsageMetric = new Map<string, MetricSnapshotRow>();
   const usageMetricKeys = new Set(['openai_input_tokens', 'openai_output_tokens', 'openai_cached_input_tokens', 'openai_requests']);
 
@@ -89,19 +77,6 @@ export function openAiUsageSummary(
   }
 
   const rows = Array.from(usageByKey.values()).sort((a, b) => b.inputTokens + b.outputTokens - (a.inputTokens + a.outputTokens));
-  const tokenSeries = buildTrendSeries(
-    trendMetrics.filter(
-      (row) =>
-        providerKey(row) === 'openai' &&
-        row.project_id === null &&
-        (row.metric_key === 'openai_input_tokens' || row.metric_key === 'openai_output_tokens') &&
-        metadataPeriod(row.metadata) !== 'last_month',
-    ),
-    (row) =>
-      [row.metric_key, metadataText(row.metadata, ['apiKeyLabel', 'apiKeyId']) ?? '', metadataText(row.metadata, ['model']) ?? ''].join(
-        ':',
-      ),
-  );
   const latestSpendMetric = latestBy(
     metrics.filter((metric) => providerKey(metric) === 'openai' && metric.metric_key === 'openai_spend_usd'),
     (metric) => metric.collected_at,
@@ -137,7 +112,6 @@ export function openAiUsageSummary(
     lastMonthTokens: lastMonthUsageMetric?.metric_value ?? null,
     lastMonthSpendUsd: lastMonthSpendFromCosts ?? lastMonthSpendMetric?.metric_value ?? null,
     lastSync: lastSync ?? null,
-    tokenSeries,
     rows: rows.map((row) => ({
       apiKeyLabel: row.apiKeyLabel,
       model: row.model,
@@ -177,11 +151,7 @@ function latestRunDescription(metric: MetricSnapshotRow | undefined): string {
   return `${workflowName}: ${conclusion} on ${branch}`;
 }
 
-export function githubActionsUsageSummary(
-  metrics: MetricSnapshotRow[],
-  projects: ProjectRow[],
-  trendMetrics: MetricSnapshotRow[],
-): GitHubActionsUsageSummary {
+export function githubActionsUsageSummary(metrics: MetricSnapshotRow[], projects: ProjectRow[]): GitHubActionsUsageSummary {
   const projectById = new Map(projects.map((project) => [project.id, project]));
   const grouped = new Map<string, MetricSnapshotRow[]>();
 
@@ -250,10 +220,5 @@ export function githubActionsUsageSummary(
     recentFailures: rows.reduce((total, row) => total + (row.recentFailures ?? 0), 0),
     lastSync: lastSync ?? null,
     rows,
-    runtimeSeries: buildTrendSeries(
-      trendMetrics.filter((row) => providerKey(row) === 'github' && row.metric_key === 'github_actions_recent_duration_seconds'),
-      (row) => `${row.project_id}:${metadataText(row.metadata, ['repository']) ?? ''}`,
-      1 / 60,
-    ),
   };
 }

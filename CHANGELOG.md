@@ -9,6 +9,16 @@ below as its notes.
 
 ## [Unreleased]
 
+### Added
+
+- Spend, OpenAI usage and GitHub Actions runtime chart by day, week, month or year. Apply migration
+  012 before running the collector.
+- App Detail charts each project's uptime percentage by day, week, month or year.
+
+### Changed
+
+- Usage charts show what each period used instead of the rolling total on each collection day.
+
 ## [1.11.0] - 2026-12-25
 
 ### Added

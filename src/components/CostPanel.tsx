@@ -1,11 +1,16 @@
 import { DollarSign } from 'lucide-react';
-import { toDailyCostSeries } from '../lib/chart';
 import type { CostRow } from '../lib/costRows';
+import { periodSeries } from '../lib/periods';
 import { formatCurrencyUsd } from '../lib/status';
-import { averageReading, latestReading } from '../lib/trend';
-import type { CostPoint } from '../types';
+import type { Period, PeriodMetric } from '../types';
 import { EmptyState } from './EmptyState';
-import { TrendChart } from './TrendChart';
+import { PeriodChart, type PeriodChartSeries } from './PeriodChart';
+
+/** The providers whose adapters report spend per day. Colour belongs to the provider, not to its position. */
+const costProviders = [
+  { provider: 'aws', label: 'AWS', color: 1 },
+  { provider: 'openai', label: 'OpenAI', color: 2 },
+] as const;
 
 function CostSummary({
   costRows,
@@ -44,14 +49,23 @@ export function CostPanel({
   costRows,
   monthToDateCost,
   lastMonthCostUsd,
-  mtdCostSeries,
+  period,
+  periodMetrics,
 }: {
   costRows: CostRow[];
   monthToDateCost: number;
   lastMonthCostUsd: number | null;
-  mtdCostSeries: CostPoint[];
+  period: Period;
+  periodMetrics: PeriodMetric[];
 }) {
-  const dailyCost = toDailyCostSeries(mtdCostSeries);
+  const costMetrics = periodMetrics.filter((metric) => metric.metricKey === 'cost_usd');
+  const costSeries = costProviders
+    .filter(({ provider }) => costMetrics.some((metric) => metric.provider === provider))
+    .map<PeriodChartSeries>(({ provider, label, color }) => ({
+      label,
+      color,
+      points: periodSeries(costMetrics, period, (metric) => metric.provider === provider),
+    }));
 
   return (
     <section className="cost-panel" aria-label="Cost breakdown">
@@ -59,39 +73,33 @@ export function CostPanel({
         <DollarSign aria-hidden="true" size={18} />
         <h2>Cost Snapshot</h2>
       </div>
+      {costRows.length > 0 && <CostSummary costRows={costRows} monthToDateCost={monthToDateCost} lastMonthCostUsd={lastMonthCostUsd} />}
+      <div className="period-charts">
+        <PeriodChart title="Spend" period={period} series={costSeries} formatValue={formatCurrencyUsd} />
+      </div>
       {costRows.length === 0 ? (
         <div className="panel-empty">
           <EmptyState message="No cost rows are available. Run the cost collector or check provider credentials." title="No cost rows" />
         </div>
       ) : (
-        <>
-          <CostSummary costRows={costRows} monthToDateCost={monthToDateCost} lastMonthCostUsd={lastMonthCostUsd} />
-          <TrendChart
-            title="Daily spend this month"
-            points={dailyCost}
-            label="Spend per day, this billing period"
-            formatValue={formatCurrencyUsd}
-            valueLabel={`${formatCurrencyUsd(latestReading(dailyCost))} on the latest collected day - ${formatCurrencyUsd(averageReading(dailyCost))} daily average`}
-          />
-          <table>
-            <thead>
-              <tr>
-                <th>Provider</th>
-                <th>Cost line</th>
-                <th>Month to date</th>
+        <table>
+          <thead>
+            <tr>
+              <th>Provider</th>
+              <th>Cost line</th>
+              <th>Month to date</th>
+            </tr>
+          </thead>
+          <tbody>
+            {costRows.map((cost, index) => (
+              <tr key={`${cost.provider}-${cost.label}-${index}`}>
+                <td>{cost.provider.toUpperCase()}</td>
+                <td>{cost.label}</td>
+                <td>{formatCurrencyUsd(cost.amountUsd)}</td>
               </tr>
-            </thead>
-            <tbody>
-              {costRows.map((cost, index) => (
-                <tr key={`${cost.provider}-${cost.label}-${index}`}>
-                  <td>{cost.provider.toUpperCase()}</td>
-                  <td>{cost.label}</td>
-                  <td>{formatCurrencyUsd(cost.amountUsd)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </>
+            ))}
+          </tbody>
+        </table>
       )}
     </section>
   );

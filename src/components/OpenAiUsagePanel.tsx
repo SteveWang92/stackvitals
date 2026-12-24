@@ -1,12 +1,20 @@
 import { Bot } from 'lucide-react';
-import { formatCount } from '../lib/format';
+import { formatCompact, formatCount } from '../lib/format';
+import { periodSeries } from '../lib/periods';
 import { formatCurrencyUsd } from '../lib/status';
-import { trendSummary } from '../lib/trend';
-import type { OpenAiUsageSummary } from '../types';
+import type { OpenAiUsageSummary, Period, PeriodMetric } from '../types';
 import { EmptyState } from './EmptyState';
-import { TrendChart } from './TrendChart';
+import { PeriodChart } from './PeriodChart';
 
-export function OpenAiUsagePanel({ usage }: { usage: OpenAiUsageSummary }) {
+export function OpenAiUsagePanel({
+  usage,
+  period,
+  periodMetrics,
+}: {
+  usage: OpenAiUsageSummary;
+  period: Period;
+  periodMetrics: PeriodMetric[];
+}) {
   return (
     <section className="openai-panel" aria-label="OpenAI usage">
       <div className="section-heading">
@@ -41,16 +49,30 @@ export function OpenAiUsagePanel({ usage }: { usage: OpenAiUsageSummary }) {
         </div>
       </div>
 
-      {/* Each point is the total the collector reported that day for its lookback window, not that
-          day's own usage, so the line tracks whether consumption is climbing rather than daily
-          spend. The cost chart is a true per-day figure; these two are not. */}
-      <TrendChart
-        title="Total tokens by collection day"
-        points={usage.tokenSeries}
-        label="Total tokens reported on each collection day"
-        formatValue={formatCount}
-        valueLabel={trendSummary(usage.tokenSeries, formatCount)}
-      />
+      <div className="period-charts">
+        <PeriodChart
+          title="Tokens"
+          period={period}
+          series={[
+            { label: 'Tokens', color: 1, points: periodSeries(periodMetrics, period, (metric) => metric.metricKey === 'openai_tokens') },
+          ]}
+          formatValue={formatCount}
+          formatAxis={formatCompact}
+        />
+        <PeriodChart
+          title="Requests"
+          period={period}
+          series={[
+            {
+              label: 'Requests',
+              color: 1,
+              points: periodSeries(periodMetrics, period, (metric) => metric.metricKey === 'openai_requests'),
+            },
+          ]}
+          formatValue={formatCount}
+          formatAxis={formatCompact}
+        />
+      </div>
 
       {usage.rows.length === 0 ? (
         <div className="panel-empty">

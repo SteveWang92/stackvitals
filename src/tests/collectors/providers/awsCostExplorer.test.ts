@@ -21,43 +21,20 @@ function groupsForResponse(groups: TestCostGroup[]): CostExplorerGroup[] {
 
 function createClient(groups: TestCostGroup[], lastMonthGroups: TestCostGroup[] = []): CostExplorerClient {
   return {
-    getCostAndUsage: vi.fn().mockImplementation(({ TimePeriod }) => {
-      const isLastMonth = TimePeriod.Start === '2026-05-01';
-
-      return Promise.resolve({
-        ResultsByTime: [
-          {
-            TimePeriod: {
-              Start: TimePeriod.Start,
-              End: TimePeriod.End,
-            },
-            Groups: groupsForResponse(isLastMonth ? lastMonthGroups : groups),
-          },
-        ],
-      });
-    }),
-  };
-}
-
-function createErrorClient(error: Error): CostExplorerClient {
-  return {
-    getCostAndUsage: vi.fn().mockImplementation(({ TimePeriod }) => {
-      if (TimePeriod.Start === '2026-06-01') {
-        return Promise.reject(error);
-      }
-
-      return Promise.resolve({
-        ResultsByTime: [
-          {
-            TimePeriod: {
-              Start: TimePeriod.Start,
-              End: TimePeriod.End,
-            },
-            Groups: [],
-          },
-        ],
-      });
-    }),
+    getCostAndUsage: vi.fn().mockImplementation(({ Granularity }) =>
+      Promise.resolve({
+        ResultsByTime:
+          Granularity === 'DAILY'
+            ? [
+                { TimePeriod: { Start: '2026-06-26', End: '2026-06-27' }, Total: { UnblendedCost: { Amount: '0.12', Unit: 'USD' } } },
+                { TimePeriod: { Start: '2026-06-27', End: '2026-06-28' }, Total: { UnblendedCost: { Amount: '0', Unit: 'USD' } } },
+              ]
+            : [
+                { TimePeriod: { Start: '2026-05-01', End: '2026-06-01' }, Groups: groupsForResponse(lastMonthGroups) },
+                { TimePeriod: { Start: '2026-06-01', End: '2026-06-28' }, Groups: groupsForResponse(groups) },
+              ],
+      }),
+    ),
   };
 }
 
@@ -101,24 +78,22 @@ describe('collectAwsCostExplorer', () => {
       now: new Date('2026-06-27T12:00:00.000Z'),
     });
 
+    expect(client.getCostAndUsage).toHaveBeenCalledTimes(2);
     expect(client.getCostAndUsage).toHaveBeenCalledWith({
-      TimePeriod: {
-        Start: '2026-06-01',
-        End: '2026-06-28',
-      },
+      TimePeriod: { Start: '2026-05-01', End: '2026-06-28' },
       Granularity: 'MONTHLY',
       Metrics: ['UnblendedCost'],
       GroupBy: [{ Type: 'DIMENSION', Key: 'SERVICE' }],
     });
     expect(client.getCostAndUsage).toHaveBeenCalledWith({
-      TimePeriod: {
-        Start: '2026-05-01',
-        End: '2026-06-01',
-      },
-      Granularity: 'MONTHLY',
+      TimePeriod: { Start: '2025-06-01', End: '2026-06-28' },
+      Granularity: 'DAILY',
       Metrics: ['UnblendedCost'],
-      GroupBy: [{ Type: 'DIMENSION', Key: 'SERVICE' }],
     });
+    expect(result.dailyMetrics).toEqual([
+      { provider: 'aws', metricKey: 'cost_usd', day: '2026-06-26', value: 0.12 },
+      { provider: 'aws', metricKey: 'cost_usd', day: '2026-06-27', value: 0 },
+    ]);
     expect(result.status).toBe('success');
     expect(result.summary).toBe('2 current AWS cost rows, 2 last-month rows collected.');
     expect(result.metrics).toEqual([]);
@@ -169,7 +144,7 @@ describe('collectAwsCostExplorer', () => {
 
   it('returns failed result when Cost Explorer throws', async () => {
     const result = await collectAwsCostExplorer({
-      client: createErrorClient(new Error('AccessDeniedException')),
+      client: { getCostAndUsage: vi.fn().mockRejectedValue(new Error('AccessDeniedException')) },
       now: new Date('2026-06-27T12:00:00.000Z'),
     });
 
