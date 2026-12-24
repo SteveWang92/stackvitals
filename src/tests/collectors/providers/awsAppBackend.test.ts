@@ -1,9 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import {
-  collectAwsAppBackendStatus,
-  type AwsAppBackendClient,
-  type LightsailInstanceSummary,
-} from '../../../collectors/providers/awsAppBackend';
+import { collectAwsAppBackendStatus, type AwsAppBackendClient } from '../../../collectors/providers/awsAppBackend';
 
 function createClient(overrides: Partial<AwsAppBackendClient> = {}): AwsAppBackendClient {
   return {
@@ -24,6 +20,7 @@ function createClient(overrides: Partial<AwsAppBackendClient> = {}): AwsAppBacke
       deletionProtectionEnabled: true,
     }),
     describeInstance: vi.fn(),
+    readInstanceUsage: vi.fn(),
     ...overrides,
   };
 }
@@ -138,25 +135,61 @@ describe('collectAwsAppBackendStatus', () => {
     ]);
   });
 
-  it('reports whether a Lightsail instance runs and passed its checks', async () => {
-    const statuses = async (instance: Partial<LightsailInstanceSummary>) => {
+  describe('Lightsail instances', () => {
+    const collect = async (overrides: Partial<AwsAppBackendClient>) => {
       const result = await collectAwsAppBackendStatus(
-        [{ ...target, cognitoUserPoolId: undefined, dynamoDbTables: [], lightsailInstances: ['todo-app-server'] }],
+        [{ ...target, cognitoUserPoolId: undefined, dynamoDbTables: [], lightsailInstances: ['todo-app-server', 'todo-app-server'] }],
         {
-          client: createClient({ describeInstance: vi.fn().mockResolvedValue({ name: 'todo-app-server', state: 'running', ...instance }) }),
+          client: createClient({
+            describeInstance: vi.fn().mockResolvedValue({ name: 'todo-app-server', state: 'running' }),
+            readInstanceUsage: vi.fn().mockResolvedValue({ failedStatusChecks: 0, averageCpuPercent: 3.2 }),
+            ...overrides,
+          }),
         },
       );
 
-      return Object.fromEntries(result.metrics.map((metric) => [metric.metricKey, [metric.metricValue, metric.status]]));
+      return {
+        resources: result.resources,
+        metrics: Object.fromEntries(result.metrics.map((metric) => [metric.metricKey, [metric.metricValue, metric.status]])),
+      };
     };
 
-    expect(await statuses({ failedStatusChecks: 0, averageCpuPercent: 3.2 })).toEqual({
-      aws_lightsail_instance_running: [1, 'healthy'],
-      aws_lightsail_failed_status_checks: [0, 'healthy'],
-      aws_lightsail_cpu_percent: [3.2, 'healthy'],
+    it('reports a running instance once even when the config repeats it', async () => {
+      const { resources, metrics } = await collect({});
+
+      expect(resources).toHaveLength(1);
+      expect(metrics).toEqual({
+        aws_lightsail_instance_running: [1, 'healthy'],
+        aws_lightsail_failed_status_checks: [0, 'healthy'],
+        aws_lightsail_cpu_percent: [3.2, 'healthy'],
+      });
     });
-    expect((await statuses({ failedStatusChecks: 4 })).aws_lightsail_failed_status_checks).toEqual([4, 'warning']);
-    expect((await statuses({ state: 'stopped' })).aws_lightsail_instance_running).toEqual([0, 'failed']);
+
+    it('warns about failed status checks', async () => {
+      const { metrics } = await collect({ readInstanceUsage: vi.fn().mockResolvedValue({ failedStatusChecks: 4 }) });
+
+      expect(metrics.aws_lightsail_failed_status_checks).toEqual([4, 'warning']);
+    });
+
+    it('fails a stopped instance without calling its missing readings healthy', async () => {
+      const { metrics } = await collect({
+        describeInstance: vi.fn().mockResolvedValue({ name: 'todo-app-server', state: 'stopped' }),
+        readInstanceUsage: vi.fn().mockResolvedValue({}),
+      });
+
+      expect(metrics).toEqual({
+        aws_lightsail_instance_running: [0, 'failed'],
+        aws_lightsail_failed_status_checks: [undefined, 'unknown'],
+        aws_lightsail_cpu_percent: [undefined, 'unknown'],
+      });
+    });
+
+    it('keeps the instance state when its metrics cannot be read', async () => {
+      const { metrics } = await collect({ readInstanceUsage: vi.fn().mockRejectedValue(new Error('AccessDeniedException')) });
+
+      expect(metrics.aws_lightsail_instance_running).toEqual([1, 'healthy']);
+      expect(metrics.aws_app_backend_subject_available).toEqual([0, 'failed']);
+    });
   });
 
   it('skips cleanly when nothing is configured', async () => {

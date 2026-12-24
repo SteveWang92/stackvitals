@@ -138,30 +138,33 @@ export function createLiveAwsAppBackendClient(): AwsAppBackendClient {
       };
     },
     describeInstance: async ({ region, instanceName }) => {
-      const client = lightsailClient(region);
-      const endTime = new Date();
-      // One data point covering the whole window.
-      const window = { instanceName, period: 86_400, startTime: new Date(endTime.getTime() - 86_400_000), endTime };
-      const [result, statusChecks, cpu] = await Promise.all([
-        client.send(new GetInstanceCommand({ instanceName })),
-        client.send(new GetInstanceMetricDataCommand({ ...window, metricName: 'StatusCheckFailed', unit: 'Count', statistics: ['Sum'] })),
-        client.send(
-          new GetInstanceMetricDataCommand({ ...window, metricName: 'CPUUtilization', unit: 'Percent', statistics: ['Average'] }),
-        ),
-      ]);
-      const instance = result.instance;
+      const { instance } = await lightsailClient(region).send(new GetInstanceCommand({ instanceName }));
 
       if (!instance?.name || !instance.state?.name) {
         throw new Error(`Lightsail instance ${instanceName} was not returned by AWS.`);
       }
-
-      const averageCpu = cpu.metricData?.[0]?.average;
 
       return {
         name: instance.name,
         state: instance.state.name,
         blueprintId: instance.blueprintId,
         bundleId: instance.bundleId,
+      };
+    },
+    readInstanceUsage: async ({ region, instanceName }) => {
+      const client = lightsailClient(region);
+      const endTime = new Date();
+      // One data point covering the whole window.
+      const window = { instanceName, period: 86_400, startTime: new Date(endTime.getTime() - 86_400_000), endTime };
+      const [statusChecks, cpu] = await Promise.all([
+        client.send(new GetInstanceMetricDataCommand({ ...window, metricName: 'StatusCheckFailed', unit: 'Count', statistics: ['Sum'] })),
+        client.send(
+          new GetInstanceMetricDataCommand({ ...window, metricName: 'CPUUtilization', unit: 'Percent', statistics: ['Average'] }),
+        ),
+      ]);
+      const averageCpu = cpu.metricData?.[0]?.average;
+
+      return {
         failedStatusChecks: statusChecks.metricData?.[0]?.sum,
         averageCpuPercent: averageCpu === undefined ? undefined : Math.round(averageCpu * 10) / 10,
       };

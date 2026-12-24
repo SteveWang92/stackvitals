@@ -43,6 +43,9 @@ export interface LightsailInstanceSummary {
   state: string;
   blueprintId?: string;
   bundleId?: string;
+}
+
+export interface LightsailInstanceUsage {
   // Both cover the last 24 hours and are absent when Lightsail has no data points, as for an
   // instance that has been stopped all day.
   failedStatusChecks?: number;
@@ -53,6 +56,7 @@ export interface AwsAppBackendClient {
   describeUserPool: (input: { region: string; userPoolId: string }) => Promise<CognitoUserPoolSummary>;
   describeTable: (input: { region: string; tableName: string }) => Promise<DynamoDbTableSummary>;
   describeInstance: (input: { region: string; instanceName: string }) => Promise<LightsailInstanceSummary>;
+  readInstanceUsage: (input: { region: string; instanceName: string }) => Promise<LightsailInstanceUsage>;
 }
 
 export interface AwsAppBackendOptions {
@@ -205,6 +209,25 @@ async function collectTable(
   );
 }
 
+function instanceMetric(
+  target: AwsAppBackendTarget,
+  instanceName: string,
+  collectedAt: string,
+  metricKey: string,
+  metricValue: number | undefined,
+  status: StatusLevel,
+): CollectorMetric {
+  return {
+    projectSlug: target.projectSlug,
+    provider: 'aws',
+    metricKey,
+    metricValue,
+    status,
+    metadata: { instanceName, region: target.region, aggregateOnly: true },
+    collectedAt,
+  };
+}
+
 async function collectInstance(
   target: AwsAppBackendTarget,
   instanceName: string,
@@ -215,15 +238,7 @@ async function collectInstance(
 ): Promise<void> {
   const instance = await options.client.describeInstance({ region: target.region, instanceName });
   const running = instance.state === 'running';
-  const metric = (metricKey: string, metricValue: number | undefined, status: StatusLevel): CollectorMetric => ({
-    projectSlug: target.projectSlug,
-    provider: 'aws',
-    metricKey,
-    metricValue,
-    status,
-    metadata: { instanceName: instance.name, state: instance.state, region: target.region, aggregateOnly: true },
-    collectedAt,
-  });
+  const status = running ? 'healthy' : instance.state === 'pending' ? 'warning' : 'failed';
 
   resources.push({
     projectSlug: target.projectSlug,
@@ -240,11 +255,24 @@ async function collectInstance(
     },
   });
 
+  metrics.push(instanceMetric(target, instanceName, collectedAt, 'aws_lightsail_instance_running', running ? 1 : 0, status));
+}
+
+async function collectInstanceUsage(
+  target: AwsAppBackendTarget,
+  instanceName: string,
+  options: AwsAppBackendOptions,
+  collectedAt: string,
+  metrics: CollectorMetric[],
+): Promise<void> {
+  const { failedStatusChecks, averageCpuPercent } = await options.client.readInstanceUsage({ region: target.region, instanceName });
+  // The count spans a day, so a failure may already be over: a warning, not an outage.
+  const checkStatus = failedStatusChecks === undefined ? 'unknown' : failedStatusChecks > 0 ? 'warning' : 'healthy';
+  const cpuStatus = averageCpuPercent === undefined ? 'unknown' : 'healthy';
+
   metrics.push(
-    metric('aws_lightsail_instance_running', running ? 1 : 0, running ? 'healthy' : instance.state === 'pending' ? 'warning' : 'failed'),
-    // The count spans a day, so a failure may already be over: a warning, not an outage.
-    metric('aws_lightsail_failed_status_checks', instance.failedStatusChecks, instance.failedStatusChecks ? 'warning' : 'healthy'),
-    metric('aws_lightsail_cpu_percent', instance.averageCpuPercent, 'healthy'),
+    instanceMetric(target, instanceName, collectedAt, 'aws_lightsail_failed_status_checks', failedStatusChecks, checkStatus),
+    instanceMetric(target, instanceName, collectedAt, 'aws_lightsail_cpu_percent', averageCpuPercent, cpuStatus),
   );
 }
 
@@ -274,7 +302,8 @@ export async function collectAwsAppBackendStatus(
         });
       }
 
-      for (const tableName of target.dynamoDbTables) {
+      // A name listed twice would write one resource twice, which the hub's upsert rejects.
+      for (const tableName of new Set(target.dynamoDbTables)) {
         subjects.push({
           label: `DynamoDB table ${tableName}`,
           identity: { tableName },
@@ -282,12 +311,19 @@ export async function collectAwsAppBackendStatus(
         });
       }
 
-      for (const instanceName of target.lightsailInstances) {
-        subjects.push({
-          label: `Lightsail instance ${instanceName}`,
-          identity: { instanceName },
-          run: () => collectInstance(target, instanceName, options, collectedAt, resources, metrics),
-        });
+      for (const instanceName of new Set(target.lightsailInstances)) {
+        subjects.push(
+          {
+            label: `Lightsail instance ${instanceName}`,
+            identity: { instanceName },
+            run: () => collectInstance(target, instanceName, options, collectedAt, resources, metrics),
+          },
+          {
+            label: `Lightsail metrics for ${instanceName}`,
+            identity: { instanceName },
+            run: () => collectInstanceUsage(target, instanceName, options, collectedAt, metrics),
+          },
+        );
       }
 
       await Promise.all(
