@@ -18,7 +18,7 @@ const features = [
   { icon: '⚙️', title: 'CI 状态', desc: 'GitHub Actions 工作流运行次数、最新状态、触发类型和定时运行健康状况。' },
   { icon: '🌐', title: '域名健康', desc: 'Cloudflare zone 状态、DNS 记录数、apex/www/MX 存在性和注册商过期信息。' },
   { icon: '✉️', title: '邮件投递', desc: 'Resend 发送域名验证状态，用于你的事务性邮件设置。' },
-  { icon: '🗄️', title: '后端健康', desc: 'Supabase 聚合，以及 Cognito 可用性和 DynamoDB 表元数据。' },
+  { icon: '🗄️', title: '后端健康', desc: 'Supabase 聚合，以及 Cognito、DynamoDB 和 Lightsail 服务器状态。' },
 ];
 
 const screenshots = [
@@ -155,9 +155,9 @@ const screenshots = [
             </tr>
             <tr>
               <td>AWS 应用后端</td>
-              <td>Cognito 用户池可用性/用户估算值，以及 DynamoDB 表状态/条目数/大小</td>
+              <td>Cognito 用户池可用性/用户估算值、DynamoDB 表状态/条目数/大小，以及 Lightsail 实例状态/检查/CPU</td>
               <td>AWS access key/secret、资源 ID、可选 region</td>
-              <td>对已配置资源的 DescribeUserPool 和 DescribeTable</td>
+              <td>对已配置资源的 DescribeUserPool 和 DescribeTable；Lightsail 的 GetInstance 和 GetInstanceMetricData</td>
             </tr>
             <tr>
               <td>Supabase 项目健康</td>

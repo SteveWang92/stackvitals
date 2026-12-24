@@ -4,10 +4,10 @@ import { getErrorMessage } from '../errorMessage';
 import { deriveResultStatus } from './resultStatus';
 
 /**
- * Status for an app whose auth/data backend runs on AWS primitives (Cognito + DynamoDB)
- * rather than a managed platform like Supabase. Every call here is a `Describe*` that
- * returns aggregate table/pool metadata only — no user records and no item contents ever
- * leave the watched account, the same boundary the Supabase aggregate adapter keeps.
+ * Status for an app whose backend runs on AWS primitives (Cognito, DynamoDB, Lightsail)
+ * rather than a managed platform like Supabase. Every call here returns aggregate pool,
+ * table, or instance metadata only — no user records and no item contents ever leave the
+ * watched account, the same boundary the Supabase aggregate adapter keeps.
  */
 
 const adapterKey = 'aws_app_backend';
@@ -17,6 +17,7 @@ export interface AwsAppBackendTarget {
   region: string;
   cognitoUserPoolId?: string;
   dynamoDbTables: string[];
+  lightsailInstances: string[];
 }
 
 export interface CognitoUserPoolSummary {
@@ -37,9 +38,21 @@ export interface DynamoDbTableSummary {
   deletionProtectionEnabled?: boolean;
 }
 
+export interface LightsailInstanceSummary {
+  name: string;
+  state: string;
+  blueprintId?: string;
+  bundleId?: string;
+  // Both cover the last 24 hours and are absent when Lightsail has no data points, as for an
+  // instance that has been stopped all day.
+  failedStatusChecks?: number;
+  averageCpuPercent?: number;
+}
+
 export interface AwsAppBackendClient {
   describeUserPool: (input: { region: string; userPoolId: string }) => Promise<CognitoUserPoolSummary>;
   describeTable: (input: { region: string; tableName: string }) => Promise<DynamoDbTableSummary>;
+  describeInstance: (input: { region: string; instanceName: string }) => Promise<LightsailInstanceSummary>;
 }
 
 export interface AwsAppBackendOptions {
@@ -192,6 +205,49 @@ async function collectTable(
   );
 }
 
+async function collectInstance(
+  target: AwsAppBackendTarget,
+  instanceName: string,
+  options: AwsAppBackendOptions,
+  collectedAt: string,
+  resources: CollectorResource[],
+  metrics: CollectorMetric[],
+): Promise<void> {
+  const instance = await options.client.describeInstance({ region: target.region, instanceName });
+  const running = instance.state === 'running';
+  const metric = (metricKey: string, metricValue: number | undefined, status: StatusLevel): CollectorMetric => ({
+    projectSlug: target.projectSlug,
+    provider: 'aws',
+    metricKey,
+    metricValue,
+    status,
+    metadata: { instanceName: instance.name, state: instance.state, region: target.region, aggregateOnly: true },
+    collectedAt,
+  });
+
+  resources.push({
+    projectSlug: target.projectSlug,
+    provider: 'aws',
+    resourceType: 'lightsail_instance',
+    // Lightsail names, like DynamoDB table names, are unique only within an account and region.
+    externalId: `${target.region}:${instance.name}`,
+    displayName: instance.name,
+    metadata: {
+      region: target.region,
+      state: instance.state,
+      blueprintId: instance.blueprintId,
+      bundleId: instance.bundleId,
+    },
+  });
+
+  metrics.push(
+    metric('aws_lightsail_instance_running', running ? 1 : 0, running ? 'healthy' : instance.state === 'pending' ? 'warning' : 'failed'),
+    // The count spans a day, so a failure may already be over: a warning, not an outage.
+    metric('aws_lightsail_failed_status_checks', instance.failedStatusChecks, instance.failedStatusChecks ? 'warning' : 'healthy'),
+    metric('aws_lightsail_cpu_percent', instance.averageCpuPercent, 'healthy'),
+  );
+}
+
 export async function collectAwsAppBackendStatus(
   targets: AwsAppBackendTarget[],
   options: AwsAppBackendOptions,
@@ -223,6 +279,14 @@ export async function collectAwsAppBackendStatus(
           label: `DynamoDB table ${tableName}`,
           identity: { tableName },
           run: () => collectTable(target, tableName, options, collectedAt, resources, metrics),
+        });
+      }
+
+      for (const instanceName of target.lightsailInstances) {
+        subjects.push({
+          label: `Lightsail instance ${instanceName}`,
+          identity: { instanceName },
+          run: () => collectInstance(target, instanceName, options, collectedAt, resources, metrics),
         });
       }
 

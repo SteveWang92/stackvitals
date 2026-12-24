@@ -1,5 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
-import { collectAwsAppBackendStatus, type AwsAppBackendClient } from '../../../collectors/providers/awsAppBackend';
+import {
+  collectAwsAppBackendStatus,
+  type AwsAppBackendClient,
+  type LightsailInstanceSummary,
+} from '../../../collectors/providers/awsAppBackend';
 
 function createClient(overrides: Partial<AwsAppBackendClient> = {}): AwsAppBackendClient {
   return {
@@ -19,6 +23,7 @@ function createClient(overrides: Partial<AwsAppBackendClient> = {}): AwsAppBacke
       billingMode: 'PAY_PER_REQUEST',
       deletionProtectionEnabled: true,
     }),
+    describeInstance: vi.fn(),
     ...overrides,
   };
 }
@@ -28,6 +33,7 @@ const target = {
   region: 'ap-southeast-2',
   cognitoUserPoolId: 'ap-southeast-2_Pool',
   dynamoDbTables: ['todo-app-prod-data'],
+  lightsailInstances: [],
 };
 
 describe('collectAwsAppBackendStatus', () => {
@@ -130,6 +136,27 @@ describe('collectAwsAppBackendStatus', () => {
       'ap-southeast-2:todo-app-prod-data',
       'us-east-1:todo-app-prod-data',
     ]);
+  });
+
+  it('reports whether a Lightsail instance runs and passed its checks', async () => {
+    const statuses = async (instance: Partial<LightsailInstanceSummary>) => {
+      const result = await collectAwsAppBackendStatus(
+        [{ ...target, cognitoUserPoolId: undefined, dynamoDbTables: [], lightsailInstances: ['todo-app-server'] }],
+        {
+          client: createClient({ describeInstance: vi.fn().mockResolvedValue({ name: 'todo-app-server', state: 'running', ...instance }) }),
+        },
+      );
+
+      return Object.fromEntries(result.metrics.map((metric) => [metric.metricKey, [metric.metricValue, metric.status]]));
+    };
+
+    expect(await statuses({ failedStatusChecks: 0, averageCpuPercent: 3.2 })).toEqual({
+      aws_lightsail_instance_running: [1, 'healthy'],
+      aws_lightsail_failed_status_checks: [0, 'healthy'],
+      aws_lightsail_cpu_percent: [3.2, 'healthy'],
+    });
+    expect((await statuses({ failedStatusChecks: 4 })).aws_lightsail_failed_status_checks).toEqual([4, 'warning']);
+    expect((await statuses({ state: 'stopped' })).aws_lightsail_instance_running).toEqual([0, 'failed']);
   });
 
   it('skips cleanly when nothing is configured', async () => {

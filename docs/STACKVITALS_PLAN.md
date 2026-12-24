@@ -144,7 +144,7 @@ Implemented adapters:
   redirect without following it through a protected custom domain.
 - Amplify: collect app, branch, deployment, domain, and backend environment status. Branch stage is descriptive metadata; a reachable development branch is healthy rather than degraded.
 - AWS core: collect account/service cost through Cost Explorer and resource metadata where needed.
-- AWS app backend (watched app): collect Cognito user-pool availability and estimated user count plus each DynamoDB table's status, item count, and size, for apps whose auth/data layer is AWS primitives rather than a managed platform. `Describe*` calls only — the same count-only boundary the Supabase aggregate adapter keeps. A project opts in with `cognitoUserPoolId` / `dynamoDbTables`, and `awsBackendRegion` covers a backend in a different region from the Amplify app fronting it.
+- AWS app backend (watched app): collect Cognito user-pool availability and estimated user count plus each DynamoDB table's status, item count, and size, plus each Lightsail instance's state, failed status checks, and average CPU, for apps whose backend is AWS primitives rather than a managed platform. Metadata reads only — the same count-only boundary the Supabase aggregate adapter keeps. A project opts in with `cognitoUserPoolId` / `dynamoDbTables` / `lightsailInstances`, and `awsBackendRegion` covers a backend in a different region from the Amplify app fronting it.
 - Supabase (watched app): call a count-only aggregate RPC in the app's own project (see `docs/examples/app-aggregate-rpc.sql`) so operational counts arrive without raw data.
 - Supabase (hub self-health): collect project status for the dashboard's own Supabase project, selected by the `hubSupabase` config flag.
 - Resend: collect sending-domain verification status and API health. Aggregate delivery counts are **not collectable** within this project's boundaries and are not collected: Resend exposes no analytics/statistics endpoint, `GET /emails` returns raw per-message rows (recipient addresses, subjects) with no date or tag filter, and the only documented aggregate path is streaming webhook events into a self-run database, which needs an always-on receiver. Both conflict with the non-goals above.
@@ -169,12 +169,12 @@ the current config instead of retaining retired projects or providers indefinite
 
 AWS Cost Explorer stays enabled when AWS credentials are present for compatibility with existing
 configs, but a deployment whose credentials intentionally omit `ce:GetCostAndUsage` sets
-`aws.costExplorerEnabled` to `false`. Cognito and DynamoDB can then run with only their respective
-`Describe*` permissions instead of failing an unrelated cost collection.
+`aws.costExplorerEnabled` to `false`. App-backend collection can then run with only its own
+read permissions instead of failing an unrelated cost collection.
 
 Example tracked resources per project: Amplify app id, public URL/domain, Cloudflare domain list,
-Supabase project ref + aggregate RPC name, Cognito user pool id + DynamoDB table names, Resend
-domain, GitHub repository, Amplify backend environment.
+Supabase project ref + aggregate RPC name, Cognito user pool id + DynamoDB table names, Lightsail
+instance names, Resend domain, GitHub repository, Amplify backend environment.
 
 ## Collection
 

@@ -17,6 +17,7 @@ import { createSupabaseCollectorRunRecorder } from './stores/supabaseCollectorRu
 import {
   EXAMPLE_CONFIG_PATH,
   configPathFromArgs,
+  hasAwsAppBackend,
   isAwsCostExplorerEnabled,
   isExampleConfigPath,
   loadLocalEnv,
@@ -101,17 +102,16 @@ if (hasAwsCredentials()) {
     adapters.push(createAwsCostExplorerAdapter({ client: createLiveCostExplorerClient(region) }));
   }
 
-  // Apps whose auth/data backend is Cognito + DynamoDB rather than a managed platform. A
-  // project opts in by naming either resource; the shared AWS credentials need read-only
-  // cognito-idp:DescribeUserPool / dynamodb:DescribeTable on those ARNs.
-  const awsBackendTargets = config.projects
-    .filter((project) => project.resources?.cognitoUserPoolId || (project.resources?.dynamoDbTables?.length ?? 0) > 0)
-    .map((project) => ({
-      projectSlug: project.slug,
-      region: project.resources!.awsBackendRegion ?? region,
-      cognitoUserPoolId: project.resources!.cognitoUserPoolId,
-      dynamoDbTables: project.resources!.dynamoDbTables ?? [],
-    }));
+  // Apps whose backend is Cognito, DynamoDB, or Lightsail rather than a managed platform. A
+  // project opts in by naming any of them; the shared AWS credentials need the matching
+  // read-only actions listed in docs/SELF_HOSTING.md.
+  const awsBackendTargets = config.projects.filter(hasAwsAppBackend).map((project) => ({
+    projectSlug: project.slug,
+    region: project.resources!.awsBackendRegion ?? region,
+    cognitoUserPoolId: project.resources!.cognitoUserPoolId,
+    dynamoDbTables: project.resources!.dynamoDbTables ?? [],
+    lightsailInstances: project.resources!.lightsailInstances ?? [],
+  }));
 
   if (awsBackendTargets.length > 0) {
     adapters.push(createAwsAppBackendAdapter(awsBackendTargets, { client: createLiveAwsAppBackendClient() }));

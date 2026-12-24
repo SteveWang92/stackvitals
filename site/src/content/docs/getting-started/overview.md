@@ -27,7 +27,7 @@ ones you use:
 | HTTP health | Public URL up/down, response time |
 | Amplify | Deploy status, branch, latest build |
 | AWS Cost Explorer | Account-level month-to-date / last-month cost per AWS service |
-| AWS app backend | Cognito pool availability/user estimate and DynamoDB table status/count/size |
+| AWS app backend | Cognito pool availability/user estimate, DynamoDB table status/count/size, and Lightsail instance state/checks/CPU |
 | Supabase project health | Reachability of the hub's own project or a watched app's |
 | Watched-app Supabase aggregate | Count-only aggregate stats from a custom RPC |
 | Resend | Sending-domain verification status |

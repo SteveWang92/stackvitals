@@ -98,6 +98,7 @@ describe('configuredProjectInventory', () => {
             githubDeployWorkflow: 'deploy.yml',
           },
         },
+        { slug: 'server', name: 'Server', resources: { lightsailInstances: ['server'] } },
       ],
       domains: [{ provider: 'cloudflare', projectSlug: 'docs', domains: ['docs.example'] }],
     });
@@ -115,6 +116,7 @@ describe('configuredProjectInventory', () => {
         publicUrl: null,
         providers: ['cloudflare', 'github', 'http'],
       },
+      { slug: 'server', name: 'Server', publicUrl: null, providers: ['aws'] },
     ]);
   });
 });

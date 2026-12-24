@@ -9,6 +9,12 @@ below as its notes.
 
 ## [Unreleased]
 
+### Added
+
+- AWS app backends report a Lightsail instance's state, failed status checks and CPU use. List
+  instances in `lightsailInstances` and grant the collector `lightsail:GetInstance` and
+  `lightsail:GetInstanceMetricData`.
+
 ### Security
 
 - Development tooling and the docs site build use dependencies patched for published advisories.

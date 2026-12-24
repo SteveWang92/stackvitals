@@ -2,6 +2,7 @@ import { AmplifyClient as AwsAmplifyClient, GetAppCommand, GetBranchCommand } fr
 import { CognitoIdentityProviderClient as AwsCognitoClient, DescribeUserPoolCommand } from '@aws-sdk/client-cognito-identity-provider';
 import { CostExplorerClient as AwsCostExplorerClient, GetCostAndUsageCommand } from '@aws-sdk/client-cost-explorer';
 import { DescribeTableCommand, DynamoDBClient as AwsDynamoDbClient } from '@aws-sdk/client-dynamodb';
+import { GetInstanceCommand, GetInstanceMetricDataCommand, LightsailClient as AwsLightsailClient } from '@aws-sdk/client-lightsail';
 import type { AmplifyClient } from '../providers/amplify';
 import type { AwsAppBackendClient } from '../providers/awsAppBackend';
 import type { CostExplorerClient } from '../providers/awsCostExplorer';
@@ -76,7 +77,7 @@ export function createLiveCostExplorerClient(region: string): CostExplorerClient
 }
 
 /**
- * Cognito and DynamoDB clients are created per region and cached, because a watched app's
+ * App backend clients are created per region and cached, because a watched app's
  * backend can live in a different region from the one the Amplify/Cost Explorer clients use.
  */
 function regionalClientCache<T>(create: (region: string) => T): (region: string) => T {
@@ -99,6 +100,7 @@ function regionalClientCache<T>(create: (region: string) => T): (region: string)
 export function createLiveAwsAppBackendClient(): AwsAppBackendClient {
   const cognitoClient = regionalClientCache((region) => new AwsCognitoClient({ region }));
   const dynamoClient = regionalClientCache((region) => new AwsDynamoDbClient({ region }));
+  const lightsailClient = regionalClientCache((region) => new AwsLightsailClient({ region }));
 
   return {
     describeUserPool: async ({ region, userPoolId }) => {
@@ -133,6 +135,35 @@ export function createLiveAwsAppBackendClient(): AwsAppBackendClient {
         tableSizeBytes: table.TableSizeBytes,
         billingMode: table.BillingModeSummary?.BillingMode,
         deletionProtectionEnabled: table.DeletionProtectionEnabled,
+      };
+    },
+    describeInstance: async ({ region, instanceName }) => {
+      const client = lightsailClient(region);
+      const endTime = new Date();
+      // One data point covering the whole window.
+      const window = { instanceName, period: 86_400, startTime: new Date(endTime.getTime() - 86_400_000), endTime };
+      const [result, statusChecks, cpu] = await Promise.all([
+        client.send(new GetInstanceCommand({ instanceName })),
+        client.send(new GetInstanceMetricDataCommand({ ...window, metricName: 'StatusCheckFailed', unit: 'Count', statistics: ['Sum'] })),
+        client.send(
+          new GetInstanceMetricDataCommand({ ...window, metricName: 'CPUUtilization', unit: 'Percent', statistics: ['Average'] }),
+        ),
+      ]);
+      const instance = result.instance;
+
+      if (!instance?.name || !instance.state?.name) {
+        throw new Error(`Lightsail instance ${instanceName} was not returned by AWS.`);
+      }
+
+      const averageCpu = cpu.metricData?.[0]?.average;
+
+      return {
+        name: instance.name,
+        state: instance.state.name,
+        blueprintId: instance.blueprintId,
+        bundleId: instance.bundleId,
+        failedStatusChecks: statusChecks.metricData?.[0]?.sum,
+        averageCpuPercent: averageCpu === undefined ? undefined : Math.round(averageCpu * 10) / 10,
       };
     },
   };
