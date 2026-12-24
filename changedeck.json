@@ -5,5 +5,6 @@
     { "path": "package.json", "type": "json", "key": "version" },
     { "path": "package-lock.json", "type": "npm-lock", "packages": [""] }
   ],
+  "reviewExclude": ["src/tests/**"],
   "afterShip": "Run the \"Mirror to project-status-hub\" workflow if the hub should get this release."
 }
