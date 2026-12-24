@@ -70,7 +70,8 @@ never in a local file.
 ## 1. Create your Supabase project
 
 1. Create a Supabase project for your dashboard instance.
-2. Apply migrations in `supabase/migrations/`.
+2. Apply migrations in `supabase/migrations/`. The [self-hosting guide](https://stackvitals.dev/getting-started/self-hosting/)
+   covers applying them automatically and on upgrade.
 3. Run `supabase/seed.sql` to create the provider registry. The collector synchronizes project
    rows from the private config in section 2, so a production instance does not need hand-written
    project inserts.

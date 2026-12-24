@@ -9,6 +9,12 @@ below as its notes.
 
 ## [Unreleased]
 
+## [1.12.1] - 2026-12-25
+
+### Changed
+
+- The self-hosting guide explains how Supabase's GitHub integration applies migrations on upgrade.
+
 ## [1.12.0] - 2026-12-25
 
 ### Added
@@ -328,7 +334,8 @@ source projects.
   to the GitHub Actions job summary.
 - Self-hosting guide and contributing guide (including how to add a new adapter).
 
-[Unreleased]: https://github.com/SteveWang92/stackvitals/compare/v1.12.0...HEAD
+[Unreleased]: https://github.com/SteveWang92/stackvitals/compare/v1.12.1...HEAD
+[1.12.1]: https://github.com/SteveWang92/stackvitals/compare/v1.12.0...v1.12.1
 [1.12.0]: https://github.com/SteveWang92/stackvitals/compare/v1.11.0...v1.12.0
 [1.11.0]: https://github.com/SteveWang92/stackvitals/compare/v1.10.2...v1.11.0
 [1.10.2]: https://github.com/SteveWang92/stackvitals/compare/v1.10.1...v1.10.2

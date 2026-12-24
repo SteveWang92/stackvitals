@@ -59,6 +59,14 @@ npm run db:up
 
 升级现有安装时，请应用当前部署版本之后新增的每一个迁移。[数据库结构参考](/zh-cn/reference/database-schema/#迁移)列出了各迁移的用途，包括删除已停用数据的升级操作。
 
+前端读取的表缺失时，页面将无法加载，因此请在新前端上线之前应用迁移。运行 `supabase migration list --linked` 可以查看尚未应用的迁移。
+
+Supabase 的 GitHub 集成可以自动应用迁移：连接你的 fork，并开启 **Deploy to production**。需要注意三点：
+
+- 如果之前的迁移是在 SQL 编辑器中应用的，Supabase 没有相应记录，会重新执行它们。请先用 `supabase migration repair --status applied <version>` 逐个标记。
+- 它只在生产分支收到推送时运行，因此连接之前已合并的迁移要等到下一次推送。
+- 由同一次推送触发部署的托管平台可能先完成部署。迁移应用后，仪表盘即可正常加载。
+
 你需要在 Supabase 中手动创建登录用户。应用会将已登录用户的邮箱与 `VITE_DASHBOARD_ALLOWED_EMAIL` 进行比对，数据库通过 RLS 将同一邮箱与 `dashboard_users` 进行比对。如果需要允许多人访问，请使用逗号分隔的列表，并将每个邮箱添加到两个关卡中。
 
 ## 2. 配置采集器
