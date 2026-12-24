@@ -1,6 +1,6 @@
 {
   "name": "stackvitals",
-  "version": "1.10.2",
+  "version": "1.11.0",
   "description": "Stack Status Hub — a self-hosted operations dashboard for your web projects: uptime, deploy health, cloud cost, and AI/CI usage in one place.",
   "keywords": [
     "dashboard",
@@ -54,6 +54,7 @@
     "@aws-sdk/client-cognito-identity-provider": "^3.1165.0",
     "@aws-sdk/client-cost-explorer": "^3.1165.0",
     "@aws-sdk/client-dynamodb": "^3.1165.0",
+    "@aws-sdk/client-lightsail": "^3.1197.0",
     "@supabase/supabase-js": "^2.119.0",
     "lucide-react": "^1.71.0",
     "react": "^19.3.1",

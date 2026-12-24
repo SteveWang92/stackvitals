@@ -39,7 +39,8 @@
         "githubRepository": "example/my-aws-app",
         "awsBackendRegion": "ap-southeast-2",
         "cognitoUserPoolId": "ap-southeast-2_FakePool",
-        "dynamoDbTables": ["my-aws-app-prod-data"]
+        "dynamoDbTables": ["my-aws-app-prod-data"],
+        "lightsailInstances": ["my-aws-app-server"]
       }
     },
     {

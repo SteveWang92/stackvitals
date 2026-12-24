@@ -9,8 +9,18 @@ import { metadataText, providerKey, stringMetadata, type MetricSnapshotRow, type
 export function metricSubjectKey(row: MetricSnapshotRow): string {
   const provider = providerKey(row) ?? 'unknown';
   const service =
-    metadataText(row.metadata, ['serviceName', 'url', 'domain', 'appId', 'projectRef', 'rpcName', 'userPoolId', 'tableName', 'category']) ??
-    row.metric_key;
+    metadataText(row.metadata, [
+      'serviceName',
+      'url',
+      'domain',
+      'appId',
+      'projectRef',
+      'rpcName',
+      'userPoolId',
+      'tableName',
+      'instanceName',
+      'category',
+    ]) ?? row.metric_key;
 
   return `${provider}:${service}`;
 }

@@ -25,13 +25,14 @@ export interface ProjectCollectorConfig {
     supabaseAnonKey?: string;
     // Marks the project that IS this dashboard, so its hub Supabase health is probed.
     hubSupabase?: boolean;
-    // Auth/data backend built from AWS primitives instead of a managed platform. Collected
-    // with `Describe*` calls only (aggregate pool/table metadata, never records), and the
+    // Backend built from AWS primitives instead of a managed platform. Collected with
+    // metadata reads only (pool, table, and instance status, never records), and the
     // region defaults to AWS_REGION when omitted since a backend often lives in a different
     // region from the Amplify app that fronts it.
     awsBackendRegion?: string;
     cognitoUserPoolId?: string;
     dynamoDbTables?: string[];
+    lightsailInstances?: string[];
     resendDomain?: string;
     githubRepository?: string;
     githubActionsEnabled?: boolean;
@@ -87,6 +88,10 @@ export function isAwsCostExplorerEnabled(config: CollectorConfig): boolean {
   return config.aws?.costExplorerEnabled !== false;
 }
 
+export function hasAwsAppBackend({ resources }: ProjectCollectorConfig): boolean {
+  return Boolean(resources?.cognitoUserPoolId || resources?.dynamoDbTables?.length || resources?.lightsailInstances?.length);
+}
+
 export function configuredProjectInventory(config: CollectorConfig): ConfiguredProjectInventory[] {
   const cloudflareProjects = new Set((config.domains ?? []).flatMap((group) => (group.projectSlug ? [group.projectSlug] : [])));
 
@@ -96,7 +101,7 @@ export function configuredProjectInventory(config: CollectorConfig): ConfiguredP
 
     if (resources?.healthCheckUrl || project.publicUrl) providers.add('http');
     if (resources?.amplifyAppId && resources.amplifyBranchName) providers.add('amplify');
-    if (resources?.cognitoUserPoolId || (resources?.dynamoDbTables?.length ?? 0) > 0) providers.add('aws');
+    if (hasAwsAppBackend(project)) providers.add('aws');
     if (
       resources?.supabaseProjectRef &&
       (resources.hubSupabase || (resources.supabaseAggregateRpcName && resources.supabaseUrl && resources.supabaseServiceRoleKey))

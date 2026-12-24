@@ -14,7 +14,7 @@ config switch below when those credentials do not include cost access.
 | HTTP health | Public URL up/down, response time | None (just the project's public URL) | — |
 | Amplify | Deploy status, branch, latest build | AWS access key/secret, region | Read-only Amplify access |
 | AWS Cost Explorer | Account-level month-to-date / last-month cost per AWS service | AWS access key/secret, region | Read-only Cost Explorer access |
-| AWS app backend | Cognito pool availability/user estimate and DynamoDB table status/count/size | AWS access key/secret, resource IDs, optional region | `cognito-idp:DescribeUserPool` and `dynamodb:DescribeTable` on configured resources |
+| AWS app backend | Cognito pool availability/user estimate, DynamoDB table status/count/size, and Lightsail instance state/checks/CPU | AWS access key/secret, resource IDs, optional region | `cognito-idp:DescribeUserPool` and `dynamodb:DescribeTable` on configured resources; `lightsail:GetInstance` and `lightsail:GetInstanceMetricData` on `*` |
 | Supabase project health | Reachability of the hub's own project or a watched app's | Supabase project URL + service-role key | Project-scoped service-role key |
 | Watched-app Supabase aggregate | Count-only aggregate stats from a custom RPC | App's Supabase URL, anon key, service-role key, RPC name | Service-role key (count-only RPC — never raw reads) |
 | Resend | Sending-domain verification status | Resend API key | Read-only API key |
@@ -54,10 +54,11 @@ access.
 
 ### AWS app backend
 
-Reads aggregate metadata for apps whose auth and data use Cognito and DynamoDB. Configure
-`resources.cognitoUserPoolId`, `resources.dynamoDbTables`, and optionally
-`resources.awsBackendRegion`. The adapter uses only `DescribeUserPool` and `DescribeTable`; it
-never lists users or reads table items.
+Reads aggregate metadata for apps whose backend uses Cognito, DynamoDB, or a Lightsail server. Configure
+any of `resources.cognitoUserPoolId`, `resources.dynamoDbTables`, and
+`resources.lightsailInstances`, and optionally `resources.awsBackendRegion`. The adapter uses only
+`DescribeUserPool`, `DescribeTable`, `GetInstance`, and `GetInstanceMetricData`; it never lists
+users or reads table items. Failed status checks and CPU cover the last 24 hours.
 
 ### Supabase project health
 

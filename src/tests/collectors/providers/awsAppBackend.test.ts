@@ -19,6 +19,8 @@ function createClient(overrides: Partial<AwsAppBackendClient> = {}): AwsAppBacke
       billingMode: 'PAY_PER_REQUEST',
       deletionProtectionEnabled: true,
     }),
+    describeInstance: vi.fn(),
+    readInstanceUsage: vi.fn(),
     ...overrides,
   };
 }
@@ -28,6 +30,7 @@ const target = {
   region: 'ap-southeast-2',
   cognitoUserPoolId: 'ap-southeast-2_Pool',
   dynamoDbTables: ['todo-app-prod-data'],
+  lightsailInstances: [],
 };
 
 describe('collectAwsAppBackendStatus', () => {
@@ -130,6 +133,63 @@ describe('collectAwsAppBackendStatus', () => {
       'ap-southeast-2:todo-app-prod-data',
       'us-east-1:todo-app-prod-data',
     ]);
+  });
+
+  describe('Lightsail instances', () => {
+    const collect = async (overrides: Partial<AwsAppBackendClient>) => {
+      const result = await collectAwsAppBackendStatus(
+        [{ ...target, cognitoUserPoolId: undefined, dynamoDbTables: [], lightsailInstances: ['todo-app-server', 'todo-app-server'] }],
+        {
+          client: createClient({
+            describeInstance: vi.fn().mockResolvedValue({ name: 'todo-app-server', state: 'running' }),
+            readInstanceUsage: vi.fn().mockResolvedValue({ failedStatusChecks: 0, averageCpuPercent: 3.2 }),
+            ...overrides,
+          }),
+        },
+      );
+
+      return {
+        resources: result.resources,
+        metrics: Object.fromEntries(result.metrics.map((metric) => [metric.metricKey, [metric.metricValue, metric.status]])),
+      };
+    };
+
+    it('reports a running instance once even when the config repeats it', async () => {
+      const { resources, metrics } = await collect({});
+
+      expect(resources).toHaveLength(1);
+      expect(metrics).toEqual({
+        aws_lightsail_instance_running: [1, 'healthy'],
+        aws_lightsail_failed_status_checks: [0, 'healthy'],
+        aws_lightsail_cpu_percent: [3.2, 'healthy'],
+      });
+    });
+
+    it('warns about failed status checks', async () => {
+      const { metrics } = await collect({ readInstanceUsage: vi.fn().mockResolvedValue({ failedStatusChecks: 4 }) });
+
+      expect(metrics.aws_lightsail_failed_status_checks).toEqual([4, 'warning']);
+    });
+
+    it('fails a stopped instance without calling its missing readings healthy', async () => {
+      const { metrics } = await collect({
+        describeInstance: vi.fn().mockResolvedValue({ name: 'todo-app-server', state: 'stopped' }),
+        readInstanceUsage: vi.fn().mockResolvedValue({}),
+      });
+
+      expect(metrics).toEqual({
+        aws_lightsail_instance_running: [0, 'failed'],
+        aws_lightsail_failed_status_checks: [undefined, 'unknown'],
+        aws_lightsail_cpu_percent: [undefined, 'unknown'],
+      });
+    });
+
+    it('keeps the instance state when its metrics cannot be read', async () => {
+      const { metrics } = await collect({ readInstanceUsage: vi.fn().mockRejectedValue(new Error('AccessDeniedException')) });
+
+      expect(metrics.aws_lightsail_instance_running).toEqual([1, 'healthy']);
+      expect(metrics.aws_app_backend_subject_available).toEqual([0, 'failed']);
+    });
   });
 
   it('skips cleanly when nothing is configured', async () => {

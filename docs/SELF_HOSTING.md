@@ -122,7 +122,7 @@ project.
 | AWS Cost Explorer    | AWS account/payer, region                                             | User can copy from AWS console; costs are collected account-level per AWS service                                             |
 | Hub Supabase         | Project URL, publishable/anon key, secret key                         | User copies from the dashboard's own Supabase project; the collector requires an `sb_secret_` key, and it is used only by collectors                              |
 | Watched app Supabase | Project URL, anon key, service-role key, aggregate RPC name           | User copies from the watched app's Supabase project; collector calls count-only aggregate RPCs only                          |
-| Watched app AWS backend | Cognito user pool ID, DynamoDB table names, optional region        | User copies from the watched app's AWS console; add read-only `cognito-idp:DescribeUserPool` and `dynamodb:DescribeTable` on those ARNs to the permissions required by any other enabled AWS adapters |
+| Watched app AWS backend | Cognito user pool ID, DynamoDB table names, Lightsail instance names, optional region | User copies from the watched app's AWS console; add read-only `cognito-idp:DescribeUserPool` and `dynamodb:DescribeTable` on those ARNs, and `lightsail:GetInstance` and `lightsail:GetInstanceMetricData` on `*` (Lightsail does not scope them to an instance), to the permissions required by any other enabled AWS adapters |
 | Resend               | API key and sending domain                                            | User creates/copies API key                                                                                                   |
 | OpenAI               | Admin API key, optional API key ID labels                             | User creates/copies admin key; labels are fake-safe display names for API key IDs, not secret key values                     |
 | GitHub Actions       | Repository `owner/repo` mappings, read token                          | GitHub Actions can use the built-in token for the collector's own repo; private cross-repo collection needs a PAT            |
@@ -158,7 +158,7 @@ project.
   minimum `31`)
 
 AWS Cost Explorer remains enabled by default for compatibility with existing configs. If the
-collector credentials are intentionally limited to Amplify, Cognito, or DynamoDB reads, set the
+collector credentials are intentionally limited to Amplify or app-backend reads, set the
 top-level config field `"aws": { "costExplorerEnabled": false }`; the collector will then avoid
 calling `ce:GetCostAndUsage`.
 
@@ -256,6 +256,8 @@ Collect aggregate operational signals only:
 - For an app whose backend is Cognito + DynamoDB, the user-pool availability and estimated user
   count, and each table's status, item count, and size. These come from `Describe*` calls that
   return pool and table metadata only — the collector never reads a user record or a table item.
+- For an app on a Lightsail server, the instance's state plus its failed status checks and average
+  CPU over the last 24 hours.
 - Do not collect user records, email addresses, email bodies, verification links, prompts,
   responses, files, user identifiers, request payloads, expenses, bills, raw workflow logs,
   commit contents, patches, or raw app table dumps.
@@ -263,7 +265,8 @@ Collect aggregate operational signals only:
   The hub Secret key writes collector results into the dashboard; a watched app's key
   should only call count-only RPCs or aggregate views in that app's own project. The same rule
   applies to a watched AWS backend: grant the collector's credentials `cognito-idp:DescribeUserPool`
-  and `dynamodb:DescribeTable` on those ARNs, but no data-read actions — never `Scan`, `Query`,
+  and `dynamodb:DescribeTable` on those ARNs, plus `lightsail:GetInstance` and
+  `lightsail:GetInstanceMetricData` for a Lightsail server, but no data-read actions — never `Scan`, `Query`,
   `GetItem`, or any `ListUsers`-style action.
 
 ## 3. Set frontend secrets

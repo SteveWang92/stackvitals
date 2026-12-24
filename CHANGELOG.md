@@ -9,6 +9,18 @@ below as its notes.
 
 ## [Unreleased]
 
+## [1.11.0] - 2026-12-25
+
+### Added
+
+- AWS app backends report a Lightsail instance's state, failed status checks and CPU use. List
+  instances in `lightsailInstances` and grant the collector `lightsail:GetInstance` and
+  `lightsail:GetInstanceMetricData`.
+
+### Security
+
+- Development tooling and the docs site build use dependencies patched for published advisories.
+
 ## [1.10.2] - 2026-12-09
 
 ### Security
@@ -300,7 +312,8 @@ source projects.
   to the GitHub Actions job summary.
 - Self-hosting guide and contributing guide (including how to add a new adapter).
 
-[Unreleased]: https://github.com/SteveWang92/stackvitals/compare/v1.10.2...HEAD
+[Unreleased]: https://github.com/SteveWang92/stackvitals/compare/v1.11.0...HEAD
+[1.11.0]: https://github.com/SteveWang92/stackvitals/compare/v1.10.2...v1.11.0
 [1.10.2]: https://github.com/SteveWang92/stackvitals/compare/v1.10.1...v1.10.2
 [1.10.1]: https://github.com/SteveWang92/stackvitals/compare/v1.10.0...v1.10.1
 [1.10.0]: https://github.com/SteveWang92/stackvitals/compare/v1.9.0...v1.10.0

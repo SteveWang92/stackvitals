@@ -18,7 +18,7 @@ const features = [
   { icon: '⚙️', title: 'CI status', desc: 'GitHub Actions workflow run counts, latest status, trigger types, and scheduled-run health.' },
   { icon: '🌐', title: 'Domain health', desc: 'Cloudflare zone status, DNS record counts, apex/www/MX presence, and registrar expiration.' },
   { icon: '✉️', title: 'Email delivery', desc: 'Resend sending-domain verification status for your transactional email setup.' },
-  { icon: '🗄️', title: 'Backend health', desc: 'Supabase aggregates plus Cognito availability and DynamoDB table metadata.' },
+  { icon: '🗄️', title: 'Backend health', desc: 'Supabase aggregates plus Cognito, DynamoDB, and Lightsail server status.' },
 ];
 
 const screenshots = [
@@ -161,9 +161,9 @@ const screenshots = [
             </tr>
             <tr>
               <td>AWS app backend</td>
-              <td>Cognito pool availability/user estimate and DynamoDB table status/count/size</td>
+              <td>Cognito pool availability/user estimate, DynamoDB table status/count/size, and Lightsail instance state/checks/CPU</td>
               <td>AWS access key/secret, resource IDs, optional region</td>
-              <td>DescribeUserPool and DescribeTable on configured resources</td>
+              <td>DescribeUserPool and DescribeTable on configured resources; Lightsail GetInstance and GetInstanceMetricData</td>
             </tr>
             <tr>
               <td>Supabase project health</td>
