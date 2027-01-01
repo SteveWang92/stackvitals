@@ -55,11 +55,11 @@ These are used by `npm run collect:status` and the GitHub Actions workflow.
 
 | Variable | Required | Purpose |
 |---|---|---|
-| `RESEND_API_KEY` | For Resend | Resend API key |
+| `RESEND_API_KEY` | For Resend | Resend API key with Full access |
 | `OPENAI_ADMIN_API_KEY` | For OpenAI | OpenAI admin API key |
 | `GH_ACTIONS_TOKEN` | For GitHub Actions | GitHub PAT with Actions read access |
 | `CLOUDFLARE_API_TOKEN` | For Cloudflare | Read-only Cloudflare API token |
-| `CLOUDFLARE_ACCOUNT_ID` | Optional | Enables registrar expiration lookup |
+| `CLOUDFLARE_ACCOUNT_ID` | For Cloudflare Pages | Also enables registrar expiration lookup for domains |
 
 ### HTTP health check
 

@@ -54,11 +54,11 @@ import { Aside } from '@astrojs/starlight/components';
 
 | 变量 | 必需 | 用途 |
 |---|---|---|
-| `RESEND_API_KEY` | Resend 需要 | Resend API key |
+| `RESEND_API_KEY` | Resend 需要 | 具有 Full access 权限的 Resend API key |
 | `OPENAI_ADMIN_API_KEY` | OpenAI 需要 | OpenAI admin API key |
 | `GH_ACTIONS_TOKEN` | GitHub Actions 需要 | 具有 Actions read 权限的 GitHub PAT |
 | `CLOUDFLARE_API_TOKEN` | Cloudflare 需要 | 只读 Cloudflare API token |
-| `CLOUDFLARE_ACCOUNT_ID` | 可选 | 启用注册商过期信息查询 |
+| `CLOUDFLARE_ACCOUNT_ID` | Cloudflare Pages 需要 | 同时为域名启用注册商过期信息查询 |
 
 ### HTTP 健康检查
 

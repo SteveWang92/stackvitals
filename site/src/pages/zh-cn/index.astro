@@ -161,9 +161,9 @@ const screenshots = [
             </tr>
             <tr>
               <td>Supabase 项目健康</td>
-              <td>仪表盘自身项目或被监控应用的可达性</td>
-              <td>Supabase 项目 URL + service-role key</td>
-              <td>项目范围的 service-role key</td>
+              <td>仪表盘自身项目的可达性</td>
+              <td>仪表盘 Supabase URL + <code>sb_secret_</code> key</td>
+              <td>仪表盘自身的 secret key</td>
             </tr>
             <tr>
               <td>被监控应用 Supabase 聚合</td>
@@ -175,7 +175,7 @@ const screenshots = [
               <td>Resend</td>
               <td>发送域名验证状态</td>
               <td>Resend API key</td>
-              <td>只读 API key</td>
+              <td>Full access API key（Resend 没有只读 key；该 key 也能发送邮件）</td>
             </tr>
             <tr>
               <td>OpenAI 使用量</td>
@@ -219,18 +219,15 @@ const screenshots = [
         <div class="step">
           <span class="step-num">2</span>
           <div>
-            <strong>创建 Supabase 项目</strong>
-            <span>应用 <code>supabase/migrations/</code> 中的迁移并运行 <code>supabase/seed.sql</code>。</span>
+            <strong>设置登录邮箱</strong>
+            <span>将 <code>.env.example</code> 复制为 <code>.env</code>，并设置 <code>VITE_DASHBOARD_ALLOWED_EMAIL</code>。</span>
           </div>
         </div>
         <div class="step">
           <span class="step-num">3</span>
           <div>
-            <strong>配置环境</strong>
-            <span>
-              将 <code>.env.example</code> 复制为 <code>.env</code>，并填写 Supabase URL、publishable/anon key、
-              <code>sb_secret_</code> key 和允许访问的邮箱。
-            </span>
+            <strong>启动本地数据库</strong>
+            <code>npm run db:up</code> <span>会在 Docker 中创建本地 Supabase、应用数据库结构并添加登录用户。</span>
           </div>
         </div>
         <div class="step">

@@ -36,3 +36,8 @@ as $$
   from pg_catalog.pg_tables
   where schemaname = 'public';
 $$;
+
+-- A security definer function bypasses RLS, and Postgres lets every role execute a new function.
+-- Without these two lines anyone holding the app's public anon key could read the counts.
+revoke execute on function public.collect_app_status(text) from public, anon, authenticated;
+grant execute on function public.collect_app_status(text) to service_role;

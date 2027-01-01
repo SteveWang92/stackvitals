@@ -13,9 +13,9 @@ description: 所有支持的采集器适配器的完整参考——采集内容�
 | Amplify | 部署状态、分支、最新构建 | AWS access key/secret、region | 只读 Amplify 访问 |
 | AWS Cost Explorer | 按 AWS 服务划分的账户级当月/上月成本 | AWS access key/secret、region | 只读 Cost Explorer 访问 |
 | AWS 应用后端 | Cognito 用户池可用性/用户估算值、DynamoDB 表状态/条目数/大小，以及 Lightsail 实例状态/检查/CPU | AWS access key/secret、资源 ID、可选 region | 对已配置资源的 `cognito-idp:DescribeUserPool` 和 `dynamodb:DescribeTable`；对 `*` 的 `lightsail:GetInstance` 和 `lightsail:GetInstanceMetricData` |
-| Supabase 项目健康 | 仪表盘自身项目或被监控应用的可达性 | Supabase 项目 URL + service-role key | 项目范围的 service-role key |
+| Supabase 项目健康 | 仪表盘自身项目的可达性 | 仪表盘 Supabase URL + `sb_secret_` key | 仪表盘自身的 secret key |
 | 被监控应用 Supabase 聚合 | 通过自定义 RPC 获取的仅计数聚合统计 | 应用的 Supabase URL、anon key、service-role key、RPC 名称 | Service-role key（仅计数 RPC——从不读取原始数据） |
-| Resend | 发送域名验证状态 | Resend API key | 只读 API key |
+| Resend | 发送域名验证状态 | Resend API key | Full access API key（Resend 没有只读 key；该 key 也能发送邮件） |
 | OpenAI 使用量 | Token 总数、请求次数、缓存 Token、按 Key/模型的花费 | OpenAI admin API key | Admin key（使用量端点需要） |
 | GitHub Actions | 工作流运行次数、最新状态、分支、持续时间和可选部署状态 | 仓库 `owner/repo` 映射 + 读取 token | Actions: read |
 | Cloudflare Pages | 最新生产部署状态 | Cloudflare API token + account ID | 对 Pages 的只读账户访问 |
@@ -49,11 +49,13 @@ description: 所有支持的采集器适配器的完整参考——采集内容�
 
 ### Supabase 项目健康
 
-检查 Supabase 项目的可达性。对于仪表盘自身的项目，在配置中设置 `"hubSupabase": true`。对于被监控的应用，提供其项目 URL 和 service-role key。
+检查仪表盘自身 Supabase 项目的可达性。在配置中为仪表盘项目设置 `resources.supabaseProjectRef` 和 `"hubSupabase": true`；URL 和密钥使用仪表盘的 `VITE_SUPABASE_URL` 和 `HUB_SUPABASE_SECRET_KEY`。缺少 project ref 时会跳过此检查。
 
 ### 被监控应用 Supabase 聚合
 
 调用你在被监控应用自身 Supabase 项目中定义的仅计数聚合 RPC。参见仓库中的 `docs/examples/app-aggregate-rpc.sql` 示例 RPC。采集器从不读取原始表——只使用 RPC 的聚合输出。
+
+需要设置 `resources.supabaseProjectRef`、`resources.supabaseAggregateRpcName`、`resources.supabaseUrl` 和 `resources.supabaseServiceRoleKey`；四项不齐全时会跳过该适配器。
 
 ### Resend
 

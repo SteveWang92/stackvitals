@@ -328,7 +328,7 @@ async function createLoginUser({ apiUrl, serviceKey }, { email, password }) {
 
   const body = await response.text();
 
-  if (response.status === 422 || /already been registered|email_exists/i.test(body)) {
+  if (/already been registered|email_exists/i.test(body)) {
     return 'exists';
   }
 

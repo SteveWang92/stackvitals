@@ -21,7 +21,7 @@ as a fork — open an issue first if you're unsure.
   `npm run lint` (ESLint). Both should pass before you open a PR.
 - **Build**: `npm run build` (`tsc -b` then `vite build`) should pass.
 - **CI**: `.github/workflows/ci.yml` runs `npm test`, `npm run lint`, `npx prettier --check .`,
-  and `npm run build` on every PR — a green local run of those four means a green PR.
+  `npm run headers:check`, and `npm run build` on every PR into `dev`, and builds `site/`.
 - Add mocked tests for provider adapters before relying on live provider APIs — never gate a PR
   on hitting a real external service.
 

@@ -50,6 +50,12 @@ below as its notes.
 - The sign-in form no longer keeps the password after signing in.
 - Last month's cost stays visible before the new month has any costs.
 - The collector's failure alert lists each failed health check once.
+- `npm run db:up` reports a rejected login password instead of calling the user existing.
+
+### Security
+
+- The example aggregate RPC can be called only with the service-role key. Run its `revoke` and
+  `grant` lines in every watched app that uses it.
 
 ## [1.12.1] - 2026-12-25
 

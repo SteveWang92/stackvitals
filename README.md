@@ -52,9 +52,9 @@ turn on exactly the adapters you use.
 | HTTP health | Public URL up/down, response time | none (just the project's public URL) | — |
 | Amplify | Deploy status, branch, latest build | AWS access key/secret, region | Read-only Amplify access |
 | AWS Cost Explorer | Account-level month-to-date / last-month cost per AWS service | AWS access key/secret, region | Read-only Cost Explorer access |
-| Supabase project health | Reachability of the hub's own project or a watched app's | Supabase project URL + service-role key | Project-scoped service-role key |
+| Supabase project health | Reachability of the hub's own project | Hub Supabase URL + `sb_secret_` key | The hub's own secret key |
 | Watched-app Supabase aggregate | Count-only aggregate stats from a custom RPC you define in the watched app | That app's Supabase URL, anon key, service-role key, RPC name | Service-role key used only to call a count-only aggregate RPC — never raw table reads |
-| Resend | Sending-domain verification status | Resend API key | Read-only API key |
+| Resend | Sending-domain verification status | Resend API key | Full access API key (Resend has no read-only key; a full-access key can also send email) |
 | OpenAI usage | Token totals, request counts, cached-token counts, spend, by API key/model | OpenAI admin API key | Admin key (required by OpenAI's usage endpoints) |
 | GitHub Actions | Workflow run counts, latest status, trigger type, branch, duration, scheduled-run health | Repo `owner/repo` mapping + read token (or the workflow's built-in token) | Actions: read |
 | Cloudflare domains | Zone status, DNS record counts, apex/www/MX presence, registrar name + expiration when available | Cloudflare API token, optional account ID | Read-only token scoped to zones/DNS |
@@ -70,10 +70,9 @@ cd stackvitals
 npm install
 ```
 
-1. Create a Supabase project, apply everything in `supabase/migrations/`, then run
-   `supabase/seed.sql`.
-2. Copy `.env.example` to `.env` and fill in `VITE_SUPABASE_URL` / `VITE_SUPABASE_ANON_KEY` /
-   `VITE_DASHBOARD_ALLOWED_EMAIL` (and `HUB_SUPABASE_SECRET_KEY` with an `sb_secret_` key for the collector).
+1. Copy `.env.example` to `.env` and set `VITE_DASHBOARD_ALLOWED_EMAIL` to your email.
+2. `npm run db:up` — creates a local Supabase in Docker, applies the schema, adds your login user, and
+   writes the local URL, keys, and login password to `.env.local`.
 3. Copy `projects.example.json` to `projects.config.json` and describe your own project(s) —
    at minimum a `slug`, `name`, and `publicUrl` gets you HTTP health monitoring with zero other
    credentials.
@@ -92,8 +91,8 @@ Supabase, deploying the frontend, scheduling the collector) and
 The frontend is a static Vite build — `npm run build` outputs `dist/`, which deploys the same
 way to Amplify, Vercel, Netlify, or Cloudflare Pages. The collector is a plain Node script
 (`npm run collect:status`); the committed `.github/workflows/collect.yml` runs it on a daily
-cron and works on any fork as-is, or point any other scheduler that can run an `npm` script at
-it instead.
+cron once you enable it in your fork's Actions tab and add its secrets, or point any other scheduler
+that can run an `npm` script at it instead.
 
 ## Single-owner by design
 

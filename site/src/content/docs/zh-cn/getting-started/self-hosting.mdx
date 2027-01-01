@@ -3,7 +3,7 @@ title: 自托管指南
 description: 部署你自己的 StackVitals 实例的完整教程。
 ---
 
-import { Aside, Steps, Tabs, TabItem } from '@astrojs/starlight/components';
+import { Aside, Steps } from '@astrojs/starlight/components';
 
 以下内容适用于任何 fork 或 clone。不假定任何特定的托管平台——前端是一个静态 Vite 构建，可以用同样的方式部署到 Amplify、Vercel、Netlify 或 Cloudflare Pages，采集器是一个 Node 脚本，可以通过已提交的 GitHub Actions 定时任务或任何其他调度器以同样的方式运行。
 
@@ -111,13 +111,25 @@ npm run build
 
 任何静态主机都可以——Amplify、Vercel、Netlify、Cloudflare Pages。大多数主机还提供分支级别的访问控制作为可选的第一层防护；无论如何都要保留 Supabase Auth 和 RLS。
 
+Amplify（`customHttp.yml`）和 Cloudflare Pages（构建时生成的 `_headers`）还会发送 Content-Security-Policy 和安全响应头；其他主机需要自行配置同等的响应头。
+
+在 Amplify 上使用 Supabase 自定义域名或自托管 Supabase 时，请运行 `VITE_SUPABASE_URL=<url> npm run headers` 并提交 `customHttp.yml`，否则浏览器会拦截所有 Supabase 请求。同时将同一 URL 设置为仓库变量 `VITE_SUPABASE_URL`，供 CI 使用。
+
 ## 5. 将仪表盘添加到自身
 
-仪表盘可以监控自身：将它添加到采集器配置并设置 `"hubSupabase": true`，这样可写采集器会同步其项目行，自检采集器也会将其作为目标。
+仪表盘可以监控自身：将它添加到采集器配置，并设置 `resources.supabaseProjectRef` 和 `"hubSupabase": true`，这样可写采集器会同步其项目行，自检采集器也会将其作为目标。缺少 project ref 时会跳过自检。
 
 ## 6. 运行定时采集器
 
-已提交的 `.github/workflows/collect.yml` 通过每日定时任务运行 `npm run collect:status`，在任何 fork 上都可以直接使用——只需添加所需的密钥。任何其他可以运行 `npm run collect:status` 的调度器也同样适用。
+已提交的 `.github/workflows/collect.yml` 通过每日定时任务运行 `npm run collect:status`。在 fork 上使用时：
+
+<Steps>
+1. 在 **Actions** 标签页中启用该工作流。GitHub 默认会关闭 fork 上的定时工作流。
+2. 添加所需的密钥。
+3. 修改 `collect.yml` 中的 env 块，传入配置中用到的每个 `${ENV_VAR}` 名称。缺少任何一个，采集器都会停止运行。
+</Steps>
+
+任何其他可以运行 `npm run collect:status` 的调度器也同样适用。
 
 <Aside type="note">
 如果你的仓库是公开的，工作流运行日志是公开可见的。采集器会打印项目 slug、URL、健康状态和错误信息——这相当于发布了一个每日运维状态摘要。如果这对你很重要，请将采集器放在私有仓库中。

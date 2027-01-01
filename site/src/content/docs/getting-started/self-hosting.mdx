@@ -3,7 +3,7 @@ title: Self-Hosting Guide
 description: Full walkthrough for deploying your own StackVitals instance.
 ---
 
-import { Aside, Steps, Tabs, TabItem } from '@astrojs/starlight/components';
+import { Aside, Steps } from '@astrojs/starlight/components';
 
 Everything here applies to any fork or clone. Nothing assumes a particular hosting provider — the
 frontend is a static Vite build that deploys the same way to Amplify, Vercel, Netlify, or
@@ -138,16 +138,32 @@ Output directory: `dist`
 Any static host works — Amplify, Vercel, Netlify, Cloudflare Pages. Most hosts also offer
 branch-level access control as an optional first layer; keep Supabase Auth and RLS regardless.
 
+Amplify (`customHttp.yml`) and Cloudflare Pages (`_headers`, emitted by the build) also send a
+Content-Security-Policy and security headers; configure equivalent headers yourself on other hosts.
+
+On Amplify with a Supabase custom domain or self-hosted Supabase, run
+`VITE_SUPABASE_URL=<url> npm run headers` and commit `customHttp.yml`, or the browser blocks every
+Supabase request. Set the same URL as the `VITE_SUPABASE_URL` repository variable for CI.
+
 ## 5. Add the dashboard to itself
 
-The dashboard can track itself: add it to the collector config and set `"hubSupabase": true` so
-the writable collector syncs its project row and the self-health collector targets it.
+The dashboard can track itself: add it to the collector config with its
+`resources.supabaseProjectRef` and `"hubSupabase": true`, so the writable collector syncs its
+project row and the self-health collector targets it. Without the project ref that check is skipped.
 
 ## 6. Run the scheduled collector
 
-The committed `.github/workflows/collect.yml` runs `npm run collect:status` on a daily cron and
-works as-is on any fork — just add the required secrets. Any other scheduler that can run
-`npm run collect:status` works the same way.
+The committed `.github/workflows/collect.yml` runs `npm run collect:status` on a daily cron. On a
+fork:
+
+<Steps>
+1. Enable the workflow in the **Actions** tab. GitHub turns scheduled workflows off on forks.
+2. Add the required secrets.
+3. Edit the env block in `collect.yml` so it passes every `${ENV_VAR}` name your config uses. The
+   collector stops when one is missing.
+</Steps>
+
+Any other scheduler that can run `npm run collect:status` works the same way.
 
 <Aside type="note">
 If your repo is public, workflow run logs are publicly visible. The collector prints project slugs,

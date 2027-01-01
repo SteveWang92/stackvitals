@@ -15,9 +15,9 @@ config switch below when those credentials do not include cost access.
 | Amplify | Deploy status, branch, latest build | AWS access key/secret, region | Read-only Amplify access |
 | AWS Cost Explorer | Account-level month-to-date / last-month cost per AWS service | AWS access key/secret, region | Read-only Cost Explorer access |
 | AWS app backend | Cognito pool availability/user estimate, DynamoDB table status/count/size, and Lightsail instance state/checks/CPU | AWS access key/secret, resource IDs, optional region | `cognito-idp:DescribeUserPool` and `dynamodb:DescribeTable` on configured resources; `lightsail:GetInstance` and `lightsail:GetInstanceMetricData` on `*` |
-| Supabase project health | Reachability of the hub's own project or a watched app's | Supabase project URL + service-role key | Project-scoped service-role key |
+| Supabase project health | Reachability of the hub's own project | Hub Supabase URL + `sb_secret_` key | The hub's own secret key |
 | Watched-app Supabase aggregate | Count-only aggregate stats from a custom RPC | App's Supabase URL, anon key, service-role key, RPC name | Service-role key (count-only RPC — never raw reads) |
-| Resend | Sending-domain verification status | Resend API key | Read-only API key |
+| Resend | Sending-domain verification status | Resend API key | Full access API key (Resend has no read-only key; a full-access key can also send email) |
 | OpenAI usage | Token totals, request counts, cached tokens, spend by key/model | OpenAI admin API key | Admin key (required by usage endpoints) |
 | GitHub Actions | Workflow run counts, latest status, branch, duration, optional deploy status | Repo `owner/repo` mapping + read token | Actions: read |
 | Cloudflare Pages | Latest production deployment status | Cloudflare API token + account ID | Read-only account access to Pages |
@@ -62,14 +62,18 @@ users or reads table items. Failed status checks and CPU cover the last 24 hours
 
 ### Supabase project health
 
-Checks reachability of a Supabase project. For the hub's own project, set `"hubSupabase": true`
-in config. For a watched app, provide its project URL and service-role key.
+Checks reachability of the hub's own Supabase project. Set `resources.supabaseProjectRef` and
+`"hubSupabase": true` on the hub's project in config; the URL and key are the hub's
+`VITE_SUPABASE_URL` and `HUB_SUPABASE_SECRET_KEY`. Without the project ref the check is skipped.
 
 ### Watched-app Supabase aggregate
 
 Calls a count-only aggregate RPC that you define in the watched app's own Supabase project.
 See `docs/examples/app-aggregate-rpc.sql` in the repo for an example RPC. The collector never
 reads raw tables — only the RPC's aggregate output.
+
+Set `resources.supabaseProjectRef`, `resources.supabaseAggregateRpcName`, `resources.supabaseUrl`,
+and `resources.supabaseServiceRoleKey`; the adapter is skipped unless all four are present.
 
 ### Resend
 

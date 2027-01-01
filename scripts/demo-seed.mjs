@@ -121,6 +121,7 @@ const PROJECTS = [
 
 const OPENAI_USAGE = [
   {
+    apiKeyId: 'demo-key-acme-site-prod',
     apiKeyLabel: 'acme-site-prod',
     model: 'gpt-4o-mini',
     inputTokens: 486_210,
@@ -128,8 +129,17 @@ const OPENAI_USAGE = [
     cachedInputTokens: 204_800,
     requests: 1_012,
   },
-  { apiKeyLabel: 'acme-site-prod', model: 'gpt-4o', inputTokens: 96_480, outputTokens: 31_240, cachedInputTokens: 41_600, requests: 214 },
   {
+    apiKeyId: 'demo-key-acme-site-prod',
+    apiKeyLabel: 'acme-site-prod',
+    model: 'gpt-4o',
+    inputTokens: 96_480,
+    outputTokens: 31_240,
+    cachedInputTokens: 41_600,
+    requests: 214,
+  },
+  {
+    apiKeyId: 'demo-key-todo-app-prod',
     apiKeyLabel: 'todo-app-prod',
     model: 'gpt-4o-mini',
     inputTokens: 301_150,
@@ -137,7 +147,15 @@ const OPENAI_USAGE = [
     cachedInputTokens: 66_000,
     requests: 486,
   },
-  { apiKeyLabel: 'experiments', model: 'o4-mini', inputTokens: 121_900, outputTokens: 45_300, cachedInputTokens: 0, requests: 130 },
+  {
+    apiKeyId: 'demo-key-experiments',
+    apiKeyLabel: 'experiments',
+    model: 'o4-mini',
+    inputTokens: 121_900,
+    outputTokens: 45_300,
+    cachedInputTokens: 0,
+    requests: 130,
+  },
 ];
 
 const DOMAINS = [
@@ -187,7 +205,6 @@ const DOMAINS = [
   },
 ];
 
-/** service_name -> month-to-date total. `project` null means an unallocated (account-level) cost. */
 /**
  * Account-level cost lines — none of them belongs to a project. Providers bill by service, and
  * nothing in the pipeline can split a shared Amplify or EC2 bill between apps, so there is one
@@ -432,7 +449,7 @@ function openAiMetricRows(now, dayOffset) {
   const rows = [];
 
   for (const usage of OPENAI_USAGE) {
-    const shared = { apiKeyLabel: usage.apiKeyLabel, model: usage.model, period: 'current_month' };
+    const shared = { apiKeyId: usage.apiKeyId, apiKeyLabel: usage.apiKeyLabel, model: usage.model, period: 'current_month' };
 
     rows.push(
       metric(null, 'openai', 'openai_input_tokens', Math.round(usage.inputTokens * decay), 'healthy', shared, at),
@@ -577,7 +594,8 @@ function resourceRows(project, projectId, now) {
     display_name: `${slug}-db`,
     metadata: { region: 'ap-southeast-2', plan: 'free' },
     // legacy_api's database is in the inventory but has never reported: Unknown, never synced.
-    last_seen_at: project.slug === 'legacy_api' ? null : seenAt,
+    // acme_site's went quiet along with its metric, or the newer of the two would hide the stale badge.
+    last_seen_at: project.slug === 'legacy_api' ? null : collectedAt(now, project.slug === 'acme_site' ? 4 : 0),
   });
 
   if (project.repository) {
@@ -634,7 +652,8 @@ function costRows(now) {
 
   for (let step = 0; step < days; step += 1) {
     const dayOffset = days - 1 - step;
-    const periodEnd = dayKey(now, dayOffset);
+    // Exclusive, as the collectors write it.
+    const periodEnd = dayKey(now, dayOffset - 1);
     const at = collectedAt(now, dayOffset);
     const progress = (dayOfMonth - dayOffset) / 30;
 
@@ -743,9 +762,7 @@ function collectorRunRows(now) {
       run('supabase', 'supabase-health', dayOffset, {
         summary: today ? 'Health collected for 3 of 4 databases.' : 'Health collected for 4 databases.',
         durationMs: 3_106,
-        // Newest supabase run fails, scoped to one project — that project shows the error, others do
-        // not. No error_message alongside it on purpose: the read path falls back to error_message
-        // for every project when the scoped list has nothing for that project, which would leak it.
+        // Newest supabase run fails, scoped to one project — that project shows the error, others do not.
         ...(today
           ? {
               status: 'failed',

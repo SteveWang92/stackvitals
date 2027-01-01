@@ -124,7 +124,7 @@ project.
 | Hub Supabase         | Project URL, publishable/anon key, secret key                         | User copies from the dashboard's own Supabase project; the collector requires an `sb_secret_` key, and it is used only by collectors                              |
 | Watched app Supabase | Project URL, anon key, service-role key, aggregate RPC name           | User copies from the watched app's Supabase project; collector calls count-only aggregate RPCs only                          |
 | Watched app AWS backend | Cognito user pool ID, DynamoDB table names, Lightsail instance names, optional region | User copies from the watched app's AWS console; add read-only `cognito-idp:DescribeUserPool` and `dynamodb:DescribeTable` on those ARNs, and `lightsail:GetInstance` and `lightsail:GetInstanceMetricData` on `*` (Lightsail does not scope them to an instance), to the permissions required by any other enabled AWS adapters |
-| Resend               | API key and sending domain                                            | User creates/copies API key                                                                                                   |
+| Resend               | API key and sending domain                                            | User creates/copies a Full access API key; Resend has no read-only key                                                        |
 | OpenAI               | Admin API key, optional API key ID labels                             | User creates/copies admin key; labels are fake-safe display names for API key IDs, not secret key values                     |
 | GitHub Actions       | Repository `owner/repo` mappings, read token                          | GitHub Actions can use the built-in token for the collector's own repo; private cross-repo collection needs a PAT            |
 | Cloudflare           | API token, optional account ID, configured domain names               | User creates/copies a read-only token; account ID enables registrar expiration lookup when available                         |
@@ -151,7 +151,8 @@ project.
 - `OPENAI_ADMIN_API_KEY`
 - `GH_ACTIONS_TOKEN` or GitHub Actions' built-in `GITHUB_TOKEN`
 - `CLOUDFLARE_API_TOKEN`
-- Optional `CLOUDFLARE_ACCOUNT_ID` for registrar domain details and expiration dates
+- `CLOUDFLARE_ACCOUNT_ID`: required for Cloudflare Pages; optional for registrar domain details and
+  expiration dates
 - Optional `HTTP_HEALTH_CHECK_HEADER_NAME` / `HTTP_HEALTH_CHECK_HEADER_VALUE`: sent as a
   request header on the public-URL health check so a Cloudflare WAF rule can skip **Super Bot
   Fight Mode** for this collector only; does not work for free-plan Bot Fight Mode (see below)
@@ -311,15 +312,16 @@ RLS regardless.
 ## 5. Add this site to the hub
 
 The dashboard can track itself like any other project: add a row for it in your
-`seed.local.sql` / projects table, and give it `"hubSupabase": true` in the collector config
-(see `projects.example.json`) so the self-health collector targets it. After deployment,
+`seed.local.sql` / projects table, and give it `supabaseProjectRef` and `"hubSupabase": true` in
+the collector config (see `projects.example.json`) so the self-health collector targets it. After deployment,
 replace the placeholder URL and resource IDs in your private collector config.
 
 ## 6. Run the scheduled collector
 
-The committed `.github/workflows/collect.yml` runs `npm run collect:status` on a daily cron and
-works as-is on any fork — just add the secrets listed above and point its env block at whatever
-`${...}` variable names your config references. Any other scheduler that can run
+The committed `.github/workflows/collect.yml` runs `npm run collect:status` on a daily cron. On a
+fork, enable the workflow in the Actions tab (GitHub turns scheduled workflows off on forks), add
+the secrets listed above, and point its env block at whatever `${...}` variable names your config
+references. Any other scheduler that can run
 `npm run collect:status` (a cron job, a serverless scheduled function, etc.) works the same way.
 
 If you keep the collector on GitHub Actions and your repo is public, be aware that workflow run

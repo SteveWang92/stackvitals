@@ -167,9 +167,9 @@ const screenshots = [
             </tr>
             <tr>
               <td>Supabase project health</td>
-              <td>Reachability of the hub's own project or a watched app's</td>
-              <td>Supabase project URL + service-role key</td>
-              <td>Project-scoped service-role key</td>
+              <td>Reachability of the hub's own project</td>
+              <td>Hub Supabase URL + <code>sb_secret_</code> key</td>
+              <td>The hub's own secret key</td>
             </tr>
             <tr>
               <td>Watched-app Supabase aggregate</td>
@@ -181,7 +181,7 @@ const screenshots = [
               <td>Resend</td>
               <td>Sending-domain verification status</td>
               <td>Resend API key</td>
-              <td>Read-only API key</td>
+              <td>Full access API key (Resend has no read-only key; a full-access key can also send email)</td>
             </tr>
             <tr>
               <td>OpenAI usage</td>
@@ -226,18 +226,15 @@ const screenshots = [
         <div class="step">
           <span class="step-num">2</span>
           <div>
-            <strong>Create a Supabase project</strong>
-            <span>Apply the migrations in <code>supabase/migrations/</code> and run <code>supabase/seed.sql</code>.</span>
+            <strong>Set your login email</strong>
+            <span>Copy <code>.env.example</code> → <code>.env</code> and set <code>VITE_DASHBOARD_ALLOWED_EMAIL</code>.</span>
           </div>
         </div>
         <div class="step">
           <span class="step-num">3</span>
           <div>
-            <strong>Configure environment</strong>
-            <span>
-              Copy <code>.env.example</code> → <code>.env</code> and fill in your Supabase URL, publishable/anon key,
-              <code>sb_secret_</code> key, and allowed email.
-            </span>
+            <strong>Start a local database</strong>
+            <code>npm run db:up</code> <span>creates a local Supabase in Docker, applies the schema, and adds your login user.</span>
           </div>
         </div>
         <div class="step">
