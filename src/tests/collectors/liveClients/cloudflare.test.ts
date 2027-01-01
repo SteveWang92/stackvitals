@@ -50,7 +50,7 @@ describe('createLiveCloudflarePagesClient', () => {
     const fetchMock = vi.fn().mockResolvedValue({ ok: true, status: 200, json: async () => ({ success: true, result: [] }) } as Response);
     vi.stubGlobal('fetch', fetchMock);
 
-    await createLiveCloudflarePagesClient('token', 'account-id').getLatestProductionDeployment('site');
+    await createLiveCloudflarePagesClient('token', 'account-id').listProductionDeployments('site');
 
     expect(new URL(fetchMock.mock.calls[0][0]).searchParams.get('env')).toBe('production');
   });

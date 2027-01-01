@@ -19,9 +19,9 @@ function deployment(overrides: Partial<CloudflarePagesDeployment> = {}): Cloudfl
   };
 }
 
-function createClient(result: CloudflarePagesDeployment | null | Error = deployment()): CloudflarePagesClient {
+function createClient(result: CloudflarePagesDeployment[] | Error = [deployment()]): CloudflarePagesClient {
   return {
-    getLatestProductionDeployment: result instanceof Error ? vi.fn().mockRejectedValue(result) : vi.fn().mockResolvedValue(result),
+    listProductionDeployments: result instanceof Error ? vi.fn().mockRejectedValue(result) : vi.fn().mockResolvedValue(result),
   };
 }
 
@@ -33,7 +33,7 @@ describe('collectCloudflarePages', () => {
 
     const result = await collectCloudflarePages([target], { client });
 
-    expect(client.getLatestProductionDeployment).toHaveBeenCalledWith('my-project');
+    expect(client.listProductionDeployments).toHaveBeenCalledWith('my-project');
     expect(result.status).toBe('success');
     expect(result.summary).toBe('1/1 Cloudflare Pages projects collected.');
     expect(result.adapterKey).toBe('cloudflare_pages');
@@ -54,7 +54,7 @@ describe('collectCloudflarePages', () => {
   });
 
   it('reports failed when latest production deploy failed', async () => {
-    const client = createClient(deployment({ latestStage: { name: 'build', status: 'failure' } }));
+    const client = createClient([deployment({ latestStage: { name: 'build', status: 'failure' } })]);
 
     const result = await collectCloudflarePages([target], { client });
 
@@ -65,7 +65,7 @@ describe('collectCloudflarePages', () => {
   });
 
   it('reports warning when deploy is in progress', async () => {
-    const client = createClient(deployment({ latestStage: { name: 'build', status: 'active' } }));
+    const client = createClient([deployment({ latestStage: { name: 'build', status: 'active' } })]);
 
     const result = await collectCloudflarePages([target], { client });
 
@@ -74,17 +74,16 @@ describe('collectCloudflarePages', () => {
     expect(metric!.metricValue).toBe(1);
   });
 
-  it('reports failed when deploy was canceled', async () => {
-    const client = createClient(deployment({ latestStage: { name: 'build', status: 'canceled' } }));
+  it('looks past a canceled deployment to the one still live', async () => {
+    const client = createClient([deployment({ id: 'deploy-2', latestStage: { name: 'build', status: 'canceled' } }), deployment()]);
 
     const result = await collectCloudflarePages([target], { client });
 
-    const metric = result.metrics.find((m) => m.metricKey === 'cloudflare_pages_deploy_status');
-    expect(metric!.status).toBe('failed');
+    expect(result.metrics).toEqual([expect.objectContaining({ status: 'healthy' })]);
   });
 
   it('reports unknown when no production deployments exist', async () => {
-    const client = createClient(null);
+    const client = createClient([]);
 
     const result = await collectCloudflarePages([target], { client });
 
@@ -113,7 +112,7 @@ describe('collectCloudflarePages', () => {
 
   it('reports partial_success when one target succeeds and another fails', async () => {
     const client: CloudflarePagesClient = {
-      getLatestProductionDeployment: vi.fn().mockResolvedValueOnce(deployment()).mockRejectedValueOnce(new Error('not found')),
+      listProductionDeployments: vi.fn().mockResolvedValueOnce([deployment()]).mockRejectedValueOnce(new Error('not found')),
     };
 
     const result = await collectCloudflarePages([target, { projectSlug: 'other_app', projectName: 'other-project' }], { client });

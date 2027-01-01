@@ -23,7 +23,8 @@ export interface CloudflarePagesDeployment {
 }
 
 export interface CloudflarePagesClient {
-  getLatestProductionDeployment: (projectName: string) => Promise<CloudflarePagesDeployment | null>;
+  // Recent production deployments, newest first.
+  listProductionDeployments: (projectName: string) => Promise<CloudflarePagesDeployment[]>;
 }
 
 export interface CloudflarePagesOptions {
@@ -38,8 +39,6 @@ function stageStatusLevel(status: string): StatusLevel {
       return 'failed';
     case 'active':
       return 'warning';
-    case 'canceled':
-      return 'failed';
     default:
       return 'unknown';
   }
@@ -59,7 +58,9 @@ export async function collectCloudflarePages(
       const collectedAt = new Date().toISOString();
 
       try {
-        const deployment = await options.client.getLatestProductionDeployment(target.projectName);
+        const deployments = await options.client.listProductionDeployments(target.projectName);
+        // Cancelling a deployment leaves the one before it live.
+        const deployment = deployments.find(({ latestStage }) => latestStage.status !== 'canceled');
 
         resources.push({
           projectSlug: target.projectSlug,

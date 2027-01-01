@@ -264,6 +264,7 @@ if (githubToken) {
         owner: parts.owner,
         repo: parts.repo,
         deployWorkflow: project.resources?.githubDeployWorkflow,
+        deployBranch: project.resources?.githubDeployBranch,
       },
     ];
   });

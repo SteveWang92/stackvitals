@@ -187,16 +187,12 @@ export function createLiveCloudflarePagesClient(apiToken: string, accountId: str
   const request = createApiRequest(apiToken);
 
   return {
-    getLatestProductionDeployment: async (projectName) => {
+    listProductionDeployments: async (projectName) => {
       const deployments = await request<CloudflarePagesDeploymentResponse[]>(
-        `/accounts/${encodeURIComponent(accountId)}/pages/projects/${encodeURIComponent(projectName)}/deployments?env=production&per_page=1`,
+        `/accounts/${encodeURIComponent(accountId)}/pages/projects/${encodeURIComponent(projectName)}/deployments?env=production&per_page=25`,
       );
 
-      if (deployments.length === 0) {
-        return null;
-      }
-
-      return normalizeDeployment(deployments[0]);
+      return deployments.map(normalizeDeployment).filter((deployment): deployment is CloudflarePagesDeployment => Boolean(deployment));
     },
   };
 }

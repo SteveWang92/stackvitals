@@ -102,9 +102,14 @@ collection needs a PAT with Actions read access. Runtime minutes are derived fro
 not GitHub billing endpoints. GitHub-managed `dynamic` runs, such as Dependabot updates and
 CodeQL default setup, are excluded.
 
+The status looks at each workflow's latest result on the default branch, so a failing workflow shows as needing attention
+until that same workflow succeeds or leaves the lookback. Cancelled runs are ignored.
+
 Set `resources.githubRepository` to `owner/repo`. To use one workflow as the project's deploy
 status, set `resources.githubDeployWorkflow` to its workflow file name, such as
-`deploy-site.yml`. Set `resources.githubActionsEnabled` to `false` to disable GitHub collection
+`deploy-site.yml`. Its runs on the repository's default branch count, or on the branch named in
+`resources.githubDeployBranch`; a workflow that never runs there, such as one triggered by tags, uses
+its latest run outside pull requests. Set `resources.githubActionsEnabled` to `false` to disable GitHub collection
 for a mapped repository.
 
 ### Cloudflare Pages

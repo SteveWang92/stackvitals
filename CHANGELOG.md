@@ -9,15 +9,25 @@ below as its notes.
 
 ## [Unreleased]
 
+### Added
+
+- `resources.githubDeployBranch` names the production branch of a GitHub Actions deploy workflow.
+
 ### Changed
 
+- GitHub Actions status and deploy status follow the repository's default branch.
 - Amplify deploy status follows the latest finished build. Grant the collector
   `amplify:ListJobs`, or the status stays Unknown and the run reports an error.
+- GitHub Actions needs attention while any workflow's latest run is a failure.
 - "View detail" on an app card opens the App Detail tab.
 
 ### Fixed
 
 - Health checks are saved for every site when one of them cannot be reached.
+- Cancelled GitHub Actions runs and Cloudflare Pages deployments no longer count as failures.
+- A failed GitHub request for an earlier attempt no longer hides the repository's figures.
+- Re-runs of older workflow runs stay counted in the daily GitHub Actions minutes.
+- GitHub Actions counts include each workflow run once.
 - A Supabase aggregate RPC can report several metrics for the same resource.
 - Placeholders in a project's name, slug or public URL show their resolved values on the dashboard.
 - Blank `AWS_REGION`, `GH_ACTIONS_TOKEN` and health-check URL values fall back to their defaults.

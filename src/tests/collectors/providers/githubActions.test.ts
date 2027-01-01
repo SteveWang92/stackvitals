@@ -1,9 +1,15 @@
 import { describe, expect, it, vi } from 'vitest';
 import { collectGitHubActionsUsage, type GitHubActionsClient, type GitHubWorkflowRun } from '../../../collectors/providers/githubActions';
 
+/** Answers the listing of the lookback itself; nothing ran in the weeks before it. */
+function recentRuns(runs: GitHubWorkflowRun[]) {
+  return vi.fn(async ({ until }: { until?: string }) => (until ? [] : runs));
+}
+
 function createClient(overrides: Partial<GitHubActionsClient> = {}): GitHubActionsClient {
   return {
-    listWorkflowRuns: vi.fn().mockResolvedValue([
+    getDefaultBranch: vi.fn().mockResolvedValue('main'),
+    listWorkflowRuns: recentRuns([
       {
         id: 102,
         workflowId: 10,
@@ -11,9 +17,10 @@ function createClient(overrides: Partial<GitHubActionsClient> = {}): GitHubActio
         status: 'completed',
         conclusion: 'failure',
         event: 'push',
-        branch: 'dev',
+        branch: 'main',
         runStartedAt: '2026-06-29T00:00:00.000Z',
         updatedAt: '2026-06-29T00:04:00.000Z',
+        attempt: 1,
       },
       {
         id: 101,
@@ -25,8 +32,10 @@ function createClient(overrides: Partial<GitHubActionsClient> = {}): GitHubActio
         branch: 'main',
         runStartedAt: '2026-06-28T15:17:00.000Z',
         updatedAt: '2026-06-28T15:19:00.000Z',
+        attempt: 1,
       },
     ]),
+    getWorkflowRunAttempt: vi.fn(),
     listWorkflowRunsForWorkflow: vi.fn().mockResolvedValue([]),
     ...overrides,
   };
@@ -71,7 +80,7 @@ describe('collectGitHubActionsUsage', () => {
           workflowId: 10,
           latestStatus: 'completed',
           latestConclusion: 'failure',
-          latestBranch: 'dev',
+          latestBranch: 'main',
           latestEvent: 'push',
           latestRunStartedAt: '2026-06-29T00:00:00.000Z',
           aggregateOnly: true,
@@ -105,7 +114,7 @@ describe('collectGitHubActionsUsage', () => {
         expect.objectContaining({
           metricKey: 'github_actions_recent_failure_count',
           metricValue: 1,
-          status: 'failed',
+          status: 'warning',
         }),
         expect.objectContaining({
           metricKey: 'github_actions_recent_duration_seconds',
@@ -132,17 +141,27 @@ describe('collectGitHubActionsUsage', () => {
       branch: 'dev',
       runStartedAt,
       updatedAt,
+      attempt: 1,
       ...overrides,
     });
     const result = await collectGitHubActionsUsage([{ projectSlug: 'status_hub', owner: 'example', repo: 'status-hub' }], {
       client: createClient({
-        listWorkflowRuns: vi.fn().mockResolvedValue([
-          run('2026-06-29T11:00:00.000Z', '2026-06-29T11:09:00.000Z', { event: 'dynamic' }),
-          run('2026-06-29T10:00:00.000Z', '2026-06-29T10:05:00.000Z', {
-            earlierAttempts: [{ runStartedAt: '2026-06-28T10:00:00.000Z', updatedAt: '2026-06-28T10:30:00.000Z' }],
-          }),
-          run('2026-06-28T09:00:00.000Z', '2026-06-28T09:02:00.000Z'),
-        ]),
+        listWorkflowRuns: vi.fn(async ({ until }) =>
+          until
+            ? [
+                run('2026-06-27T08:00:00.000Z', '2026-06-27T08:20:00.000Z', { attempt: 2 }),
+                run('2026-06-20T08:00:00.000Z', '2026-06-20T08:50:00.000Z'),
+              ]
+            : [
+                run('2026-06-29T11:00:00.000Z', '2026-06-29T11:09:00.000Z', { event: 'dynamic' }),
+                run('2026-06-29T10:00:00.000Z', '2026-06-29T10:05:00.000Z', { attempt: 2 }),
+                run('2026-06-28T09:00:00.000Z', '2026-06-28T09:02:00.000Z'),
+              ],
+        ),
+        getWorkflowRunAttempt: vi
+          .fn()
+          .mockResolvedValueOnce(run('2026-06-28T10:00:00.000Z', '2026-06-28T10:30:00.000Z'))
+          .mockResolvedValueOnce(run('2026-06-20T08:00:00.000Z', '2026-06-20T08:30:00.000Z')),
       }),
       now: new Date('2026-06-29T12:00:00.000Z'),
       lookbackDays: 3,
@@ -151,7 +170,7 @@ describe('collectGitHubActionsUsage', () => {
 
     // The lookback starts at noon on the 26th, so that day is left out.
     expect(result.dailyMetrics?.map(({ day, value }) => [day, value])).toEqual([
-      ['2026-06-27', 0],
+      ['2026-06-27', 20],
       ['2026-06-28', 32],
       ['2026-06-29', 5],
     ]);
@@ -159,9 +178,25 @@ describe('collectGitHubActionsUsage', () => {
     expect(result.metrics.find((metric) => metric.metricKey === 'github_actions_recent_run_count')?.metricValue).toBe(1);
   });
 
+  it('keeps the current figures when an earlier attempt cannot be read', async () => {
+    const [failed] = await createClient().listWorkflowRuns({ owner: 'example', repo: 'status-hub', since: '' });
+    const result = await collectGitHubActionsUsage([{ projectSlug: 'status_hub', owner: 'example', repo: 'status-hub' }], {
+      client: createClient({
+        listWorkflowRuns: recentRuns([{ ...failed, attempt: 2 }]),
+        getWorkflowRunAttempt: vi.fn().mockRejectedValue(new Error('GitHub API request failed with 502')),
+      }),
+      now: new Date('2026-06-30T00:00:00.000Z'),
+    });
+
+    expect(result.metrics).toContainEqual(expect.objectContaining({ metricKey: 'github_actions_recent_run_count', metricValue: 1 }));
+    expect(result.dailyMetrics).toEqual([]);
+    expect(result.summary).toBe('1/1 GitHub Actions repositories collected.');
+    expect(result.errors.map((error) => error.message)).toEqual(['GitHub Actions minutes: GitHub API request failed with 502']);
+  });
+
   it('keeps repositories with no recent runs informational', async () => {
     const result = await collectGitHubActionsUsage([{ projectSlug: 'todo_app', owner: 'example', repo: 'todo-app' }], {
-      client: createClient({ listWorkflowRuns: vi.fn().mockResolvedValue([]) }),
+      client: createClient({ listWorkflowRuns: recentRuns([]) }),
       now: new Date('2026-06-30T00:00:00.000Z'),
     });
 
@@ -221,7 +256,7 @@ describe('collectGitHubActionsUsage', () => {
 
   it('reports the latest completed run status instead of an in-progress run', async () => {
     const client = createClient({
-      listWorkflowRuns: vi.fn().mockResolvedValue([
+      listWorkflowRuns: recentRuns([
         {
           id: 103,
           workflowId: 11,
@@ -232,6 +267,7 @@ describe('collectGitHubActionsUsage', () => {
           branch: 'main',
           runStartedAt: '2026-06-30T00:00:00.000Z',
           updatedAt: '2026-06-30T00:00:00.000Z',
+          attempt: 1,
         },
         {
           id: 101,
@@ -243,6 +279,7 @@ describe('collectGitHubActionsUsage', () => {
           branch: 'main',
           runStartedAt: '2026-06-28T15:17:00.000Z',
           updatedAt: '2026-06-28T15:19:00.000Z',
+          attempt: 1,
         },
       ]),
     });
@@ -265,9 +302,90 @@ describe('collectGitHubActionsUsage', () => {
     );
   });
 
+  it("keeps a workflow's failure visible after another workflow succeeds", async () => {
+    const [ci, scheduled] = await createClient().listWorkflowRuns({ owner: 'example', repo: 'status-hub', since: '' });
+
+    const result = await collectGitHubActionsUsage([{ projectSlug: 'status_hub', owner: 'example', repo: 'status-hub' }], {
+      client: createClient({ listWorkflowRuns: recentRuns([scheduled, ci]) }),
+      runLimit: 1,
+    });
+
+    expect(result.metrics).toContainEqual(
+      expect.objectContaining({
+        metricKey: 'github_actions_latest_run_status',
+        status: 'warning',
+        metadata: expect.objectContaining({ workflowName: 'CI', conclusion: 'failure' }),
+      }),
+    );
+    expect(result.metrics).toContainEqual(
+      expect.objectContaining({ metricKey: 'github_actions_scheduled_failure_count', status: 'healthy' }),
+    );
+  });
+
+  it('judges the status and the deploy by the default branch', async () => {
+    const [failed, passed] = await createClient().listWorkflowRuns({ owner: 'example', repo: 'docs-site', since: '' });
+    const onBranch = { ...passed, workflowId: failed.workflowId };
+    const elsewhere = [
+      { ...failed, id: 5, branch: 'feature' },
+      { ...failed, id: 4, event: 'pull_request' },
+    ];
+    const client = createClient({
+      listWorkflowRuns: recentRuns([...elsewhere, onBranch]),
+      listWorkflowRunsForWorkflow: vi.fn(async ({ branch }) => [...elsewhere, onBranch].filter((run) => !branch || run.branch === branch)),
+    });
+
+    const result = await collectGitHubActionsUsage(
+      [{ projectSlug: 'docs_site', owner: 'example', repo: 'docs-site', deployWorkflow: 'deploy.yml' }],
+      { client },
+    );
+
+    expect(result.metrics).toContainEqual(expect.objectContaining({ metricKey: 'github_actions_latest_run_status', status: 'healthy' }));
+    expect(result.metrics).toContainEqual(expect.objectContaining({ metricKey: 'github_actions_deploy_status', status: 'healthy' }));
+    expect(result.metrics).toContainEqual(expect.objectContaining({ metricKey: 'github_actions_recent_run_count', metricValue: 3 }));
+  });
+
+  it.each([
+    ['reads a deploy workflow that runs only on tags', undefined, 'healthy'],
+    ['keeps to a configured deploy branch', 'release', 'unknown'],
+  ])('%s', async (_name, deployBranch, status) => {
+    const [, passed] = await createClient().listWorkflowRuns({ owner: 'example', repo: 'docs-site', since: '' });
+    const client = createClient({
+      listWorkflowRunsForWorkflow: vi.fn(async ({ branch }) => (branch ? [] : [{ ...passed, branch: 'v1.2.0', event: 'push' }])),
+    });
+
+    const result = await collectGitHubActionsUsage(
+      [{ projectSlug: 'docs_site', owner: 'example', repo: 'docs-site', deployWorkflow: 'deploy.yml', deployBranch }],
+      { client },
+    );
+
+    expect(result.metrics).toContainEqual(expect.objectContaining({ metricKey: 'github_actions_deploy_status', status }));
+  });
+
+  it('does not count a cancelled run as a failure or as the latest result', async () => {
+    const [run] = await createClient().listWorkflowRuns({ owner: 'example', repo: 'status-hub', since: '' });
+    const runs = [
+      { ...run, id: 3, conclusion: 'cancelled' },
+      { ...run, id: 2, conclusion: 'success' },
+    ];
+
+    const result = await collectGitHubActionsUsage(
+      [{ projectSlug: 'status_hub', owner: 'example', repo: 'status-hub', deployWorkflow: 'deploy.yml' }],
+      { client: createClient({ listWorkflowRuns: recentRuns(runs), listWorkflowRunsForWorkflow: vi.fn().mockResolvedValue(runs) }) },
+    );
+
+    expect(result.status).toBe('success');
+    expect(result.metrics).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ metricKey: 'github_actions_recent_failure_count', metricValue: 0 }),
+        expect.objectContaining({ metricKey: 'github_actions_latest_run_status', status: 'healthy' }),
+        expect.objectContaining({ metricKey: 'github_actions_deploy_status', status: 'healthy' }),
+      ]),
+    );
+  });
+
   it('ignores GitHub-managed dynamic runs such as failed Dependabot updates', async () => {
     const client = createClient({
-      listWorkflowRuns: vi.fn().mockResolvedValue([
+      listWorkflowRuns: recentRuns([
         {
           id: 104,
           workflowId: 12,
@@ -278,6 +396,7 @@ describe('collectGitHubActionsUsage', () => {
           branch: 'main',
           runStartedAt: '2026-06-29T12:00:00.000Z',
           updatedAt: '2026-06-29T12:02:00.000Z',
+          attempt: 1,
         },
         {
           id: 101,
@@ -289,6 +408,7 @@ describe('collectGitHubActionsUsage', () => {
           branch: 'main',
           runStartedAt: '2026-06-28T15:17:00.000Z',
           updatedAt: '2026-06-28T15:19:00.000Z',
+          attempt: 1,
         },
       ]),
     });
@@ -327,6 +447,7 @@ describe('collectGitHubActionsUsage', () => {
           branch: 'main',
           runStartedAt: '2026-06-29T10:00:00.000Z',
           updatedAt: '2026-06-29T10:00:00.000Z',
+          attempt: 1,
         },
         {
           id: 204,
@@ -338,6 +459,7 @@ describe('collectGitHubActionsUsage', () => {
           branch: 'main',
           runStartedAt: '2026-06-28T09:00:00.000Z',
           updatedAt: '2026-06-28T09:03:00.000Z',
+          attempt: 1,
         },
       ]),
     });
@@ -351,7 +473,8 @@ describe('collectGitHubActionsUsage', () => {
       owner: 'example',
       repo: 'docs-site',
       workflow: 'deploy-site.yml',
-      limit: 5,
+      branch: 'main',
+      limit: 20,
     });
     expect(result.metrics).toEqual(
       expect.arrayContaining([
@@ -383,6 +506,7 @@ describe('collectGitHubActionsUsage', () => {
           branch: 'main',
           runStartedAt: '2026-06-28T09:00:00.000Z',
           updatedAt: '2026-06-28T09:03:00.000Z',
+          attempt: 1,
         },
       ]),
     });

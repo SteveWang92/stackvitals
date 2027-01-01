@@ -41,6 +41,7 @@ function normalizeRun(run: GitHubWorkflowRunResponseItem): GitHubWorkflowRun {
     branch: run.head_branch?.trim() || 'unknown_branch',
     runStartedAt: run.run_started_at ?? null,
     updatedAt: run.updated_at ?? null,
+    attempt: run.run_attempt ?? 1,
   };
 }
 
@@ -69,45 +70,43 @@ export function createLiveGitHubActionsClient(token: string): GitHubActionsClien
   }
 
   return {
-    listWorkflowRuns: async ({ owner, repo, since }) => {
+    getDefaultBranch: async ({ owner, repo }) => {
+      const repository = await request<{ default_branch: string }>(`/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}`);
+
+      return repository!.default_branch;
+    },
+    listWorkflowRuns: async ({ owner, repo, since, until }) => {
       const path = `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/actions/runs`;
-      const items: GitHubWorkflowRunResponseItem[] = [];
+      // By id, since a run created while paging pushes the last one of a page onto the next.
+      const items = new Map<number, GitHubWorkflowRunResponseItem>();
       let batch: GitHubWorkflowRunResponseItem[];
+      let page = 1;
 
       do {
         const response = await request<GitHubWorkflowRunsResponse>(path, {
           per_page: PAGE_SIZE,
-          page: items.length / PAGE_SIZE + 1,
-          created: `>=${since}`,
+          page,
+          created: until ? `${since}..${until}` : `>=${since}`,
         });
 
         batch = response?.workflow_runs ?? [];
-        items.push(...batch);
-      } while (batch.length === PAGE_SIZE && items.length < MAX_LISTED_RUNS);
+        batch.forEach((item) => items.set(item.id ?? 0, item));
+        page += 1;
+      } while (batch.length === PAGE_SIZE && (page - 1) * PAGE_SIZE < MAX_LISTED_RUNS);
 
-      return Promise.all(
-        items.map(async (item) => {
-          const run = normalizeRun(item);
-          const earlier = run.event === 'dynamic' ? 0 : (item.run_attempt ?? 1) - 1;
-
-          if (earlier === 0) {
-            return run;
-          }
-
-          const attempts = await Promise.all(
-            Array.from({ length: earlier }, (_, index) =>
-              request<GitHubWorkflowRunResponseItem>(`${path}/${run.id}/attempts/${index + 1}`),
-            ),
-          );
-
-          return { ...run, earlierAttempts: attempts.map((attempt) => normalizeRun(attempt!)) };
-        }),
-      );
+      return Array.from(items.values()).map(normalizeRun);
     },
-    listWorkflowRunsForWorkflow: async ({ owner, repo, workflow, limit }) => {
+    getWorkflowRunAttempt: async ({ owner, repo, runId, attempt }) => {
+      const run = await request<GitHubWorkflowRunResponseItem>(
+        `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/actions/runs/${runId}/attempts/${attempt}`,
+      );
+
+      return normalizeRun(run!);
+    },
+    listWorkflowRunsForWorkflow: async ({ owner, repo, workflow, branch, limit }) => {
       const response = await request<GitHubWorkflowRunsResponse>(
         `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/actions/workflows/${encodeURIComponent(workflow)}/runs`,
-        { per_page: limit },
+        { per_page: limit, ...(branch ? { branch } : {}) },
         true,
       );
 
