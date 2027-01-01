@@ -41,8 +41,10 @@ export function AttentionPanel({
                 </strong>
                 <span>{item.detail}</span>
               </div>
-              <StaleBadge freshness={item.freshness} lastSync={item.lastSync} />
-              <StatusPill status={item.status} />
+              <div className="row-status">
+                <StaleBadge freshness={item.freshness} lastSync={item.lastSync} />
+                <StatusPill status={item.status} />
+              </div>
             </button>
           ))}
         </div>

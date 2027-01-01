@@ -84,15 +84,15 @@ export function freshnessOf(lastSync: string | null, now = new Date()): Freshnes
     return 'never';
   }
 
-  return isStaleSync(lastSync, now, STALE_AFTER_HOURS) ? 'stale' : 'fresh';
+  return isStaleSync(lastSync, now) ? 'stale' : 'fresh';
 }
 
-export function isStaleSync(value: string | null, now = new Date(), staleAfterHours = STALE_AFTER_HOURS): boolean {
+export function isStaleSync(value: string | null, now = new Date()): boolean {
   if (!value) {
     return true;
   }
 
   const syncedAt = new Date(value).getTime();
 
-  return now.getTime() - syncedAt > staleAfterHours * 60 * 60 * 1000;
+  return now.getTime() - syncedAt > STALE_AFTER_HOURS * 60 * 60 * 1000;
 }

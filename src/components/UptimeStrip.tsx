@@ -24,7 +24,7 @@ function cellTitle(day: UptimeDay): string {
  * carries the counts in text, and each state also differs in shape (hollow for no-data,
  * half-height for degraded), so the strip is readable without colour vision.
  */
-export function UptimeStrip({ days, label = 'Uptime, last 30 days' }: { days: UptimeDay[]; label?: string }) {
+export function UptimeStrip({ days, label }: { days: UptimeDay[]; label: string }) {
   if (days.length === 0) {
     return null;
   }

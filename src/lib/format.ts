@@ -1,4 +1,5 @@
 import type { DomainSummary, LatencyPoint } from '../types';
+import { median } from './chart';
 
 /** Plain-text companion to the latency sparkline, so the numbers never depend on the graphic. */
 export function formatLatencySummary(points: LatencyPoint[]): string {
@@ -8,12 +9,12 @@ export function formatLatencySummary(points: LatencyPoint[]): string {
     return 'No response times recorded';
   }
 
-  const sorted = values.slice().sort((a, b) => a - b);
-  const middle = Math.floor(sorted.length / 2);
-  const median = sorted.length % 2 === 0 ? Math.round((sorted[middle - 1] + sorted[middle]) / 2) : sorted[middle];
   const latest = values[values.length - 1];
 
-  return `${formatCount(latest)} ms now · ${formatCount(median)} ms median`;
+  // The window ends today, so a gap at its end means the last reading is from an earlier day.
+  const age = points[points.length - 1].p50Ms === null ? 'last' : 'now';
+
+  return `${formatCount(latest)} ms ${age} · ${formatCount(median(values))} ms median`;
 }
 
 /** Axis label for the latency sparkline. Rounded: sub-millisecond precision is noise here. */
@@ -56,7 +57,8 @@ export function formatCompact(value: number): string {
 
 /** Rounded down, so a period with a failed check never reads as 100%. */
 export function formatPercent(value: number): string {
-  return `${Math.floor(value * 100) / 100}%`;
+  // toFixed absorbs the binary error that puts 95.2 * 100 just under 9520.
+  return `${Math.floor(Number((value * 100).toFixed(6))) / 100}%`;
 }
 
 export function formatMinutes(value: number | null): string {
@@ -72,7 +74,9 @@ export function formatDomainExpiry(domain: DomainSummary): string {
     return 'Unknown';
   }
 
-  const date = new Intl.DateTimeFormat('en-AU', { year: 'numeric', month: 'short', day: 'numeric' }).format(new Date(domain.expiresAt));
+  const date = new Intl.DateTimeFormat('en-AU', { year: 'numeric', month: 'short', day: 'numeric', timeZone: 'UTC' }).format(
+    new Date(domain.expiresAt),
+  );
 
   return domain.expirationDays === null ? date : `${date} (${domain.expirationDays}d)`;
 }

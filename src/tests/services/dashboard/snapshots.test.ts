@@ -71,6 +71,15 @@ describe('latestMetricRowsBySubject', () => {
     expect(rows.map((row) => row.status)).toEqual(['healthy']);
   });
 
+  it('keeps a failed Supabase health probe beside the counts of the same project', () => {
+    const rows = latestMetricRowsBySubject([
+      metric('supabase_rest_available', 0, { projectRef: 'ref' }, '2026-08-22T10:00:00.000Z', 'failed'),
+      metric('todo_app_users', 12, { projectRef: 'ref', rpcName: 'collect_status' }, '2026-08-22T10:00:05.000Z'),
+    ]);
+
+    expect(rows.map((row) => row.status)).toEqual(['failed', 'healthy']);
+  });
+
   it('drops a subject the collector stopped reporting a staleness window ago', () => {
     const rows = latestMetricRowsBySubject([
       metric('aws_dynamodb_table_active', 1, { tableName: 'todos' }),

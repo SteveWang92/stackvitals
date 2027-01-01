@@ -38,12 +38,6 @@ describe('isStaleSync', () => {
     expect(isStaleSync('2026-06-25T23:59:59.000Z', now)).toBe(true);
     expect(isStaleSync('2026-06-26T11:59:59.000Z', now)).toBe(false);
   });
-
-  it('honours an explicit threshold', () => {
-    const now = new Date('2026-06-27T12:00:00.000Z');
-
-    expect(isStaleSync('2026-06-26T11:59:59.000Z', now, 24)).toBe(true);
-  });
 });
 
 describe('freshnessOf', () => {

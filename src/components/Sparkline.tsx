@@ -21,7 +21,7 @@ export function Sparkline({
   points: Array<number | null>;
   label: string;
   valueLabel: string;
-  formatValue?: (value: number) => string;
+  formatValue: (value: number) => string;
   width?: number;
   height?: number;
 }) {
@@ -33,22 +33,16 @@ export function Sparkline({
 
   // A flat series has one value, not a range: printing it twice would suggest a spread that is
   // not there.
-  const scaleLabels = !formatValue
-    ? []
-    : geometry.max === geometry.min
-      ? [formatValue(geometry.max)]
-      : [formatValue(geometry.max), formatValue(geometry.min)];
+  const scaleLabels = geometry.max === geometry.min ? [formatValue(geometry.max)] : [formatValue(geometry.max), formatValue(geometry.min)];
 
   return (
     <div className="sparkline">
       <div className="sparkline-plot">
-        {scaleLabels.length > 0 && (
-          <div aria-hidden="true" className="sparkline-scale">
-            {scaleLabels.map((scaleLabel) => (
-              <span key={scaleLabel}>{scaleLabel}</span>
-            ))}
-          </div>
-        )}
+        <div aria-hidden="true" className="sparkline-scale">
+          {scaleLabels.map((scaleLabel) => (
+            <span key={scaleLabel}>{scaleLabel}</span>
+          ))}
+        </div>
         <svg
           role="img"
           aria-label={label}

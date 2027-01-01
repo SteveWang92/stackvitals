@@ -73,7 +73,9 @@ export function CostPanel({
         <DollarSign aria-hidden="true" size={18} />
         <h2>Cost Snapshot</h2>
       </div>
-      {costRows.length > 0 && <CostSummary costRows={costRows} monthToDateCost={monthToDateCost} lastMonthCostUsd={lastMonthCostUsd} />}
+      {(costRows.length > 0 || lastMonthCostUsd !== null) && (
+        <CostSummary costRows={costRows} monthToDateCost={monthToDateCost} lastMonthCostUsd={lastMonthCostUsd} />
+      )}
       <div className="period-charts">
         <PeriodChart title="Spend" period={period} series={costSeries} formatValue={formatCurrencyUsd} />
       </div>

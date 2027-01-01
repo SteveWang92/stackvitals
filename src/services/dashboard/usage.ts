@@ -1,12 +1,6 @@
 import type { GitHubActionsUsageRow, GitHubActionsUsageSummary, OpenAiUsageRow, OpenAiUsageSummary, StatusLevel } from '../../types';
-import { costTotal, currentMonthBounds, isPeriodRow, lastMonthBounds, latestCostRows } from './costs';
+import { costTotal, currentMonthBounds, isPeriodRow, lastMonthBounds, latestCostRows, type CostPeriod } from './costs';
 import { latestBy, metadataText, providerKey, type CostSnapshotRow, type MetricSnapshotRow, type ProjectRow } from './rows';
-
-function metadataPeriod(metadata: Record<string, unknown> | null): string | null {
-  const value = metadata?.period;
-
-  return typeof value === 'string' && value.trim() ? value : null;
-}
 
 function latestMetricsByKey(metrics: MetricSnapshotRow[]): Map<string, MetricSnapshotRow> {
   const latest = new Map<string, MetricSnapshotRow>();
@@ -22,104 +16,65 @@ function latestMetricsByKey(metrics: MetricSnapshotRow[]): Map<string, MetricSna
   return latest;
 }
 
+const usageFields: Record<string, 'inputTokens' | 'outputTokens' | 'cachedInputTokens' | 'requests'> = {
+  openai_input_tokens: 'inputTokens',
+  openai_output_tokens: 'outputTokens',
+  openai_cached_input_tokens: 'cachedInputTokens',
+  openai_requests: 'requests',
+};
+
+/**
+ * Usage covers a rolling window, so only the newest collection counts: a key or model missing
+ * from it has no usage left in the window. A collection's metrics share one timestamp.
+ */
 export function openAiUsageSummary(metrics: MetricSnapshotRow[], costs: CostSnapshotRow[]): OpenAiUsageSummary {
-  const latestByUsageMetric = new Map<string, MetricSnapshotRow>();
-  const usageMetricKeys = new Set(['openai_input_tokens', 'openai_output_tokens', 'openai_cached_input_tokens', 'openai_requests']);
+  const openAiMetrics = metrics.filter((metric) => providerKey(metric) === 'openai');
+  const newestCollectedAt = latestBy(openAiMetrics, (metric) => metric.collected_at)?.collected_at;
+  const usageByKey = new Map<string, OpenAiUsageRow>();
 
-  for (const metric of metrics.filter(
-    (row) =>
-      providerKey(row) === 'openai' &&
-      row.project_id === null &&
-      usageMetricKeys.has(row.metric_key) &&
-      metadataPeriod(row.metadata) !== 'last_month',
-  )) {
-    const apiKeyLabel = metadataText(metric.metadata, ['apiKeyLabel', 'apiKeyId']) ?? 'Unknown API key';
-    const model = metadataText(metric.metadata, ['model']) ?? 'Unknown model';
-    const key = `${metric.metric_key}:${apiKeyLabel}:${model}`;
-    const existing = latestByUsageMetric.get(key);
+  for (const metric of openAiMetrics) {
+    const field = usageFields[metric.metric_key];
 
-    if (!existing || new Date(metric.collected_at).getTime() > new Date(existing.collected_at).getTime()) {
-      latestByUsageMetric.set(key, metric);
-    }
-  }
-
-  const latestRows = Array.from(latestByUsageMetric.values());
-  const usageByKey = new Map<string, OpenAiUsageRow & { collectedAt: string }>();
-
-  for (const metric of latestRows) {
-    const apiKeyLabel = metadataText(metric.metadata, ['apiKeyLabel', 'apiKeyId']) ?? 'Unknown API key';
-    const model = metadataText(metric.metadata, ['model']) ?? 'Unknown model';
-    const key = `${apiKeyLabel}:${model}`;
-    const existing =
-      usageByKey.get(key) ??
-      ({
-        apiKeyLabel,
-        model,
-        inputTokens: 0,
-        outputTokens: 0,
-        cachedInputTokens: 0,
-        requests: 0,
-        collectedAt: metric.collected_at,
-      } satisfies OpenAiUsageRow & { collectedAt: string });
-    const value = metric.metric_value!;
-
-    if (metric.metric_key === 'openai_input_tokens') {
-      existing.inputTokens = value;
-    } else if (metric.metric_key === 'openai_output_tokens') {
-      existing.outputTokens = value;
-    } else if (metric.metric_key === 'openai_cached_input_tokens') {
-      existing.cachedInputTokens = value;
-    } else if (metric.metric_key === 'openai_requests') {
-      existing.requests = value;
+    if (!field || metric.collected_at !== newestCollectedAt) {
+      continue;
     }
 
-    usageByKey.set(key, existing);
+    const model = metadataText(metric.metadata, ['model']) ?? 'Unknown model';
+    // Two API keys may carry the same label, so the id is what tells their rows apart.
+    const key = `${metadataText(metric.metadata, ['apiKeyId']) ?? ''}:${model}`;
+    const row = usageByKey.get(key) ?? {
+      apiKeyLabel: metadataText(metric.metadata, ['apiKeyLabel', 'apiKeyId']) ?? 'Unknown API key',
+      model,
+      inputTokens: 0,
+      outputTokens: 0,
+      cachedInputTokens: 0,
+      requests: 0,
+    };
+
+    row[field] = metric.metric_value ?? 0;
+    usageByKey.set(key, row);
   }
 
   const rows = Array.from(usageByKey.values()).sort((a, b) => b.inputTokens + b.outputTokens - (a.inputTokens + a.outputTokens));
-  const latestSpendMetric = latestBy(
-    metrics.filter((metric) => providerKey(metric) === 'openai' && metric.metric_key === 'openai_spend_usd'),
-    (metric) => metric.collected_at,
-  );
-  const lastMonthUsageMetric = latestBy(
-    metrics.filter((metric) => providerKey(metric) === 'openai' && metric.metric_key === 'openai_last_month_tokens'),
-    (metric) => metric.collected_at,
-  );
-  const lastMonthSpendMetric = latestBy(
-    metrics.filter((metric) => providerKey(metric) === 'openai' && metric.metric_key === 'openai_last_month_spend_usd'),
-    (metric) => metric.collected_at,
-  );
   const currentPeriod = currentMonthBounds();
-  const lastMonthPeriod = lastMonthBounds();
-  const latestOpenAiCosts = latestCostRows(costs.filter((cost) => providerKey(cost) === 'openai' && isPeriodRow(cost, currentPeriod)));
-  const latestLastMonthOpenAiCosts = latestCostRows(
-    costs.filter((cost) => providerKey(cost) === 'openai' && isPeriodRow(cost, lastMonthPeriod)),
-  );
-  const spendFromCosts = costTotal(latestOpenAiCosts);
-  const lastMonthSpendFromCosts = costTotal(latestLastMonthOpenAiCosts);
-  const lastSync = latestBy(
-    [...rows.map((row) => row.collectedAt), latestSpendMetric?.collected_at, ...latestOpenAiCosts.map((cost) => cost.collected_at)].filter(
-      (value): value is string => Boolean(value),
-    ),
-    (value) => value,
-  );
+  // "This month" and "last month" mean the ones at collection time, so a reading from before this month is out of date.
+  const thisMonthsReading = (metricKey: string) =>
+    latestBy(
+      openAiMetrics.filter((metric) => metric.metric_key === metricKey && metric.collected_at >= currentPeriod.startDate),
+      (metric) => metric.collected_at,
+    )?.metric_value ?? null;
+  const spendFor = (period: CostPeriod) =>
+    costTotal(latestCostRows(costs.filter((cost) => providerKey(cost) === 'openai' && isPeriodRow(cost, period))));
 
   return {
     totalTokens: rows.reduce((total, row) => total + row.inputTokens + row.outputTokens, 0),
     cachedInputTokens: rows.reduce((total, row) => total + row.cachedInputTokens, 0),
     requests: rows.reduce((total, row) => total + row.requests, 0),
-    spendUsd: spendFromCosts ?? latestSpendMetric?.metric_value ?? null,
-    lastMonthTokens: lastMonthUsageMetric?.metric_value ?? null,
-    lastMonthSpendUsd: lastMonthSpendFromCosts ?? lastMonthSpendMetric?.metric_value ?? null,
-    lastSync: lastSync ?? null,
-    rows: rows.map((row) => ({
-      apiKeyLabel: row.apiKeyLabel,
-      model: row.model,
-      inputTokens: row.inputTokens,
-      outputTokens: row.outputTokens,
-      cachedInputTokens: row.cachedInputTokens,
-      requests: row.requests,
-    })),
+    spendUsd: spendFor(currentPeriod) ?? thisMonthsReading('openai_spend_usd'),
+    lastMonthTokens: thisMonthsReading('openai_last_month_tokens'),
+    lastMonthSpendUsd: spendFor(lastMonthBounds()) ?? thisMonthsReading('openai_last_month_spend_usd'),
+    lastSync: newestCollectedAt ?? null,
+    rows,
   };
 }
 
@@ -172,11 +127,6 @@ export function githubActionsUsageSummary(metrics: MetricSnapshotRow[], projects
       const project = projectById.get(projectId);
       const durationSeconds = latestByMetric.get('github_actions_recent_duration_seconds')?.metric_value ?? null;
       const latestRunMetric = latestByMetric.get('github_actions_latest_run_status');
-      const latestSync =
-        latestBy(
-          group.map((metric) => metric.collected_at),
-          (value) => value,
-        ) ?? null;
 
       if (!latestRunMetric || latestRunMetric.metric_value === null) {
         return [];
@@ -194,7 +144,8 @@ export function githubActionsUsageSummary(metrics: MetricSnapshotRow[], projects
           scheduledFailures: latestByMetric.get('github_actions_scheduled_failure_count')?.metric_value ?? null,
           durationSeconds,
           runtimeMinutes: durationSeconds === null ? null : durationSeconds / 60,
-          lastSync: latestSync,
+          // The run's own reading: a later failed collection writes a metric but refreshes none of these figures.
+          lastSync: latestRunMetric.collected_at,
           status: latestRunMetric.status,
         },
       ];

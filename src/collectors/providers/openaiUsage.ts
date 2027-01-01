@@ -190,13 +190,13 @@ function usageTokenTotal(rows: UsageAccumulator[]): number {
   return rows.reduce((total, row) => total + row.inputTokens + row.outputTokens, 0);
 }
 
-function usageMetrics(rows: UsageAccumulator[], collectedAt: string, period: OpenAiMetricPeriod): CollectorMetric[] {
+function usageMetrics(rows: UsageAccumulator[], collectedAt: string): CollectorMetric[] {
   return rows.flatMap((row) => {
     const metadata = {
       apiKeyId: row.apiKeyId,
       apiKeyLabel: row.apiKeyLabel,
       model: row.model,
-      period,
+      period: 'current',
       aggregateOnly: true,
     };
 
@@ -363,7 +363,7 @@ export async function collectOpenAiUsage(options: OpenAiUsageOptions): Promise<C
     const lastMonthCosts = costRows(bucketsWithin(costBuckets, lastMonthPeriod), lastMonthPeriod, collectedAt, 'last_month');
     const allCosts = [...costs, ...lastMonthCosts];
     const metrics = [
-      ...usageMetrics(usage, collectedAt, 'current'),
+      ...usageMetrics(usage, collectedAt),
       ...lastMonthUsageMetrics(lastMonthUsage, collectedAt),
       costMetric(costs, collectedAt, 'openai_spend_usd', 'current'),
       costMetric(lastMonthCosts, collectedAt, 'openai_last_month_spend_usd', 'last_month'),

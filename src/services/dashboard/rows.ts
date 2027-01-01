@@ -96,10 +96,8 @@ export interface CollectorRunRow {
 }
 
 export interface DashboardRows {
-  projects: ProjectRow[];
   resources: ResourceRow[];
   metrics: MetricSnapshotRow[];
-  costs: CostSnapshotRow[];
   healthChecks: HealthCheckRow[];
   healthCheckHistory: HealthCheckHistoryRow[];
   collectorRuns: CollectorRunRow[];

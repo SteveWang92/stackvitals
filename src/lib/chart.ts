@@ -1,3 +1,10 @@
+export function median(values: number[]): number {
+  const sorted = values.slice().sort((a, b) => a - b);
+  const middle = Math.floor(sorted.length / 2);
+
+  return sorted.length % 2 === 0 ? (sorted[middle - 1] + sorted[middle]) / 2 : sorted[middle];
+}
+
 export interface SparklineGeometry {
   /** SVG path data. Contains one `M` subpath per unbroken run of points. */
   path: string;
@@ -24,7 +31,7 @@ export function buildSparkline(points: Array<number | null>, width: number, heig
   const min = Math.min(...values);
   const max = Math.max(...values);
   const span = max - min;
-  const stepX = points.length > 1 ? width / (points.length - 1) : 0;
+  const stepX = width / (points.length - 1);
   // A flat series has no range to scale against; draw it down the middle instead of dividing by zero.
   const toY = (value: number) => (span === 0 ? height / 2 : height - ((value - min) / span) * height);
 
@@ -42,7 +49,11 @@ export function buildSparkline(points: Array<number | null>, width: number, heig
     const x = index * stepX;
     const y = toY(value);
 
-    path += `${penDown ? 'L' : 'M'}${x.toFixed(2)} ${y.toFixed(2)}`;
+    const position = `${x.toFixed(2)} ${y.toFixed(2)}`;
+    // SVG paints nothing for a lone move, so a reading with a gap on both sides gets a zero-length line.
+    const isolated = !penDown && (points[index + 1] ?? null) === null;
+
+    path += isolated ? `M${position} L${position}` : `${penDown ? 'L' : 'M'}${position}`;
     path += index === points.length - 1 ? '' : ' ';
     penDown = true;
     lastX = x;

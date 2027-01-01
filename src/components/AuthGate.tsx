@@ -93,6 +93,8 @@ export function AuthGate({ children }: { children: ReactNode }) {
       setAuthMessage('This account is not allowed to view the dashboard.');
     } else {
       setSession(data.session);
+      // This component outlives the session, and the form returns after sign-out.
+      setPassword('');
     }
 
     setSubmitting(false);

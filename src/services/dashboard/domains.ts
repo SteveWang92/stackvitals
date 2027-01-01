@@ -57,6 +57,9 @@ export function buildDomainSummaries(resources: ResourceRow[], metrics: MetricSn
       const mxMetric = domainMetric(metrics, domain, 'cloudflare_mx_record_count');
       const apexMetric = domainMetric(metrics, domain, 'cloudflare_apex_record_present');
       const wwwMetric = domainMetric(metrics, domain, 'cloudflare_www_record_present');
+      // Written only when a collection fails, which leaves the other metrics at their previous reading.
+      const failedMetric = domainMetric(metrics, domain, 'cloudflare_domain_inventory_available');
+      const collectionFailed = failedMetric && failedMetric.collected_at > (zoneActiveMetric?.collected_at ?? '');
       const lastSync =
         latestBy(
           [zoneActiveMetric, expirationMetric, registrarMetric, dnsCountMetric].filter((metric): metric is MetricSnapshotRow =>
@@ -67,7 +70,9 @@ export function buildDomainSummaries(resources: ResourceRow[], metrics: MetricSn
 
       return {
         domain,
-        status: getOverallStatus([zoneActiveMetric?.status ?? 'unknown', expirationMetric?.status ?? 'unknown']),
+        status: collectionFailed
+          ? 'failed'
+          : getOverallStatus([zoneActiveMetric?.status ?? 'unknown', expirationMetric?.status ?? 'unknown']),
         zoneStatus,
         registrar: stringMetadata(registrarMetric?.metadata, 'registrar'),
         expiresAt: stringMetadata(expirationMetric?.metadata, 'expiresAt'),

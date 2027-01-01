@@ -1,4 +1,4 @@
-import { STALE_AFTER_HOURS, isStaleSync } from '../../lib/status';
+import { isStaleSync } from '../../lib/status';
 import { metadataText, providerKey, stringMetadata, type MetricSnapshotRow, type ResourceRow } from './rows';
 
 /**
@@ -17,8 +17,9 @@ export function metricSubjectKey(row: MetricSnapshotRow): string {
       'url',
       'domain',
       'appId',
-      'projectRef',
+      // Ahead of `projectRef`, which a project's own health probe shares with its RPC.
       'rpcName',
+      'projectRef',
       'userPoolId',
       'tableName',
       'instanceName',
@@ -69,7 +70,7 @@ export function latestMetricRowsBySubject(rows: MetricSnapshotRow[]): MetricSnap
   const newest = new Date(newestTimestamp);
 
   return Array.from(latest.values())
-    .filter((entry) => !isStaleSync(entry.collectedAt, newest, STALE_AFTER_HOURS))
+    .filter((entry) => !isStaleSync(entry.collectedAt, newest))
     .flatMap((entry) => entry.rows);
 }
 
@@ -100,8 +101,7 @@ export function currentResources(resources: ResourceRow[]): ResourceRow[] {
   }
 
   return resources.filter(
-    (resource) =>
-      !resource.last_seen_at || !isStaleSync(resource.last_seen_at, new Date(newestByGroup.get(groupKey(resource))!), STALE_AFTER_HOURS),
+    (resource) => !resource.last_seen_at || !isStaleSync(resource.last_seen_at, new Date(newestByGroup.get(groupKey(resource))!)),
   );
 }
 

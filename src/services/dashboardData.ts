@@ -136,16 +136,13 @@ export async function fetchDashboardData(client: SupabaseClient): Promise<Dashbo
     // Separate from the query above on purpose. That one stays unbounded-in-time so
     // uptimeStatus still reflects the newest check even when it predates the window; this one
     // is a narrow 4-column projection bounded to the window, and feeds only the trend charts.
-    selectRows<HealthCheckHistoryRow>(
+    selectAllRows<HealthCheckHistoryRow>((from, to) =>
       client
         .from('health_checks')
         .select('project_id, status, response_time_ms, checked_at')
         .gte('checked_at', historySince(HISTORY_WINDOW_DAYS))
-        // Newest first so that hitting the row limit drops the oldest days off the left of the
-        // chart rather than the most recent ones off the right. The day grouping below does not
-        // care about order.
-        .order('checked_at', { ascending: false })
-        .limit(2000),
+        .order('id')
+        .range(from, to),
     ),
     selectRows<CollectorRunRow>(
       client
@@ -160,13 +157,10 @@ export async function fetchDashboardData(client: SupabaseClient): Promise<Dashbo
   const currentPeriod = currentMonthBounds();
   const lastMonthPeriod = lastMonthBounds();
   const latestCosts = latestCostRows(costs.filter((cost) => isPeriodRow(cost, currentPeriod)));
-  const latestLastMonthCosts = latestCostRows(costs.filter((cost) => isPeriodRow(cost, lastMonthPeriod)));
-  const lastMonthCostUsd = costTotal(latestLastMonthCosts);
+  const lastMonthCostUsd = costTotal(latestCostRows(costs.filter((cost) => isPeriodRow(cost, lastMonthPeriod))));
   const rows = {
-    projects,
     resources,
     metrics,
-    costs: latestCosts,
     healthChecks,
     healthCheckHistory,
     collectorRuns,
@@ -181,11 +175,7 @@ export async function fetchDashboardData(client: SupabaseClient): Promise<Dashbo
   }));
 
   return {
-    projects: projects.map((project) =>
-      projectFromRows(project, {
-        ...rows,
-      }),
-    ),
+    projects: projects.map((project) => projectFromRows(project, rows)),
     domains: buildDomainSummaries(resources, metrics),
     costs: costSnapshots.sort((a, b) => b.monthToDateUsd - a.monthToDateUsd),
     collectorRuns: collectorRunSummaries(collectorRuns),

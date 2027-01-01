@@ -24,6 +24,12 @@ describe('buildSparkline', () => {
     expect(geometry?.path.match(/M/g)).toHaveLength(2);
   });
 
+  it('draws a reading that has a gap on both sides', () => {
+    const geometry = buildSparkline([100, null, 300, null, 200], 100, 20);
+
+    expect(geometry?.path).toContain('M50.00 0.00 L50.00 0.00');
+  });
+
   it('maps the highest reading to the top and the lowest to the bottom', () => {
     const geometry = buildSparkline([100, 300], 100, 20);
 

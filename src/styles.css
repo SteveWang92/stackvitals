@@ -460,7 +460,6 @@ a {
   white-space: nowrap;
 }
 
-.sparkline-scale:only-child,
 .sparkline-scale:has(span:only-child) {
   justify-content: center;
 }
@@ -801,7 +800,8 @@ a {
   white-space: nowrap;
 }
 
-.table-sync-cell {
+.table-sync-cell,
+.row-status {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -895,7 +895,7 @@ a {
 }
 
 .provider-row strong,
-.provider-row span:not(.status-pill) {
+.provider-row span:not(.status-pill, .stale-badge) {
   display: block;
 }
 
@@ -903,7 +903,7 @@ a {
   font-size: 0.9rem;
 }
 
-.provider-row span:not(.status-pill) {
+.provider-row span:not(.status-pill, .stale-badge) {
   margin-top: 3px;
   color: #657082;
   font-size: 0.8rem;
@@ -1193,7 +1193,7 @@ a {
 }
 
 .compact-row strong,
-.compact-row span:not(.status-pill) {
+.compact-row span:not(.status-pill, .stale-badge) {
   display: block;
 }
 
@@ -1201,7 +1201,7 @@ a {
   font-size: 0.9rem;
 }
 
-.compact-row span:not(.status-pill),
+.compact-row span:not(.status-pill, .stale-badge),
 .empty-state {
   color: #657082;
   font-size: 0.8rem;
@@ -1368,7 +1368,7 @@ th:last-child {
     grid-template-columns: 36px minmax(0, 1fr);
   }
 
-  .provider-row .status-pill {
+  .provider-row .row-status {
     grid-column: 2;
   }
 

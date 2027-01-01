@@ -89,8 +89,10 @@ export function AppDetail({
                       <strong>{provider.label}</strong>
                       <span>{provider.detail}</span>
                     </div>
-                    <StaleBadge freshness={provider.freshness} lastSync={provider.lastSync} />
-                    <StatusPill status={provider.status} />
+                    <div className="row-status">
+                      <StaleBadge freshness={provider.freshness} lastSync={provider.lastSync} />
+                      <StatusPill status={provider.status} />
+                    </div>
                   </div>
                 );
               })}
@@ -125,8 +127,8 @@ export function AppDetail({
             <EmptyState message="Metric snapshots will appear after a successful collector run." />
           ) : (
             <div className="compact-list">
-              {project.recentSnapshots.map((snapshot) => (
-                <div className="compact-row" key={`${snapshot.provider}-${snapshot.label}`}>
+              {project.recentSnapshots.map((snapshot, index) => (
+                <div className="compact-row" key={`${snapshot.provider}-${snapshot.label}-${index}`}>
                   <div>
                     <strong>{snapshot.label}</strong>
                     <span>
@@ -146,8 +148,8 @@ export function AppDetail({
             <EmptyState message="No collector failures have been written for this app." title="No errors recorded" />
           ) : (
             <div className="compact-list">
-              {project.collectorErrors.map((error) => (
-                <div className="compact-row" key={`${error.provider}-${error.message}`}>
+              {project.collectorErrors.map((error, index) => (
+                <div className="compact-row" key={`${error.provider}-${error.message}-${index}`}>
                   <div>
                     <strong>{error.provider.toUpperCase()}</strong>
                     <span>

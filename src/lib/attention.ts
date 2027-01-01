@@ -12,8 +12,8 @@ export interface AttentionItem {
 }
 
 /**
- * Flattens every provider that is warning or failed into a named list. The summary tile has
- * always been able to count these; the count alone never said which check was unhappy.
+ * Flattens every provider that is warning or failed into a named list, so the reader sees which
+ * check is unhappy and not only how many are.
  * Failures sort ahead of warnings so the worst item is the first one read.
  */
 export function buildAttentionItems(projects: ProjectStatus[]): AttentionItem[] {

@@ -62,59 +62,44 @@ export function collectorRunSummaries(collectorRuns: CollectorRunRow[]): Collect
     .sort((a, b) => new Date(b.startedAt).getTime() - new Date(a.startedAt).getTime());
 }
 
+/** A run's errors that concern one project: its own, plus those naming no project. */
+function projectErrors(projectSlug: ProjectSlug, run: CollectorRunRow): string[] {
+  const listed = run.metadata?.errors ?? [];
+
+  if (listed.length > 0) {
+    return listed.filter((error) => !error.projectSlug || error.projectSlug === projectSlug).map((error) => error.message);
+  }
+
+  return run.error_message && run.status !== 'success' && run.status !== 'skipped' ? [run.error_message] : [];
+}
+
 /**
- * Errors scoped to one project, suppressed once a newer successful run exists for the same
- * adapter — otherwise a transient failure would stay on the dashboard after it recovered.
+ * Errors scoped to one project, suppressed once a newer run of the same adapter has none for
+ * it — otherwise a transient failure would stay on the dashboard after it recovered.
  */
 export function collectorErrors(projectSlug: ProjectSlug, collectorRuns: CollectorRunRow[]): CollectorErrorSummary[] {
-  const latestSuccessByAdapter = new Map<string, number>();
+  const latestCleanByAdapter = new Map<string, number>();
 
   for (const run of collectorRuns) {
-    if (!providerKey(run) || run.status !== 'success') {
+    if (run.status === 'skipped' || projectErrors(projectSlug, run).length > 0) {
       continue;
     }
 
     const key = runAdapterKey(run);
     const finishedAt = new Date(run.finished_at ?? run.started_at).getTime();
-    const existing = latestSuccessByAdapter.get(key) ?? 0;
 
-    if (finishedAt > existing) {
-      latestSuccessByAdapter.set(key, finishedAt);
+    if (finishedAt > (latestCleanByAdapter.get(key) ?? 0)) {
+      latestCleanByAdapter.set(key, finishedAt);
     }
   }
 
   return collectorRuns.flatMap((run) => {
-    const provider = providerKey(run);
     const occurredAt = run.finished_at ?? run.started_at;
-    const newerSuccessAt = provider ? latestSuccessByAdapter.get(runAdapterKey(run)) : undefined;
 
-    if (newerSuccessAt && newerSuccessAt > new Date(occurredAt).getTime()) {
+    if ((latestCleanByAdapter.get(runAdapterKey(run)) ?? 0) > new Date(occurredAt).getTime()) {
       return [];
     }
 
-    const metadataErrors = run.metadata?.errors ?? [];
-    const scopedErrors = metadataErrors
-      .filter((error) => !error.projectSlug || error.projectSlug === projectSlug)
-      .map((error) => ({
-        provider: provider ?? 'http',
-        message: error.message,
-        occurredAt,
-      }));
-
-    if (scopedErrors.length > 0) {
-      return scopedErrors;
-    }
-
-    if (!run.error_message || run.status === 'success' || run.status === 'skipped') {
-      return [];
-    }
-
-    return [
-      {
-        provider: provider ?? 'http',
-        message: run.error_message,
-        occurredAt,
-      },
-    ];
+    return projectErrors(projectSlug, run).map((message) => ({ provider: providerKey(run) ?? 'http', message, occurredAt }));
   });
 }

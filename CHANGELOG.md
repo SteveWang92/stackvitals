@@ -9,6 +9,10 @@ below as its notes.
 
 ## [Unreleased]
 
+### Changed
+
+- "View detail" on an app card opens the App Detail tab.
+
 ### Fixed
 
 - Health checks are saved for every site when one of them cannot be reached.
@@ -26,6 +30,25 @@ below as its notes.
 - A GitHub rate limit is no longer reported as a missing deploy workflow.
 - Several Resend domains no longer run into Resend's request limit.
 - Supabase URLs written with a trailing slash work in the collector.
+- An app shows only its own collector errors, and they clear once it is collected again.
+- A failed Supabase health check stays visible beside the app's aggregate counts.
+- A domain shows as failed when its latest Cloudflare collection failed.
+- OpenAI usage lists only keys and models from the latest collection.
+- OpenAI keys sharing a label are listed and counted separately.
+- OpenAI spend from last month no longer shows as this month's.
+- GitHub Actions usage shows when its figures were collected, not a later failed attempt.
+- Response-time charts leave out failed checks.
+- Uptime history covers all 30 days however many checks were stored.
+- Response-time charts show days that have no reading on either side.
+- The response-time summary says "last" when today has no reading yet.
+- Exact uptime percentages no longer show 0.01 too low.
+- Domain expiry dates are the same in every time zone.
+- The dashboard shows no figures until its data has loaded.
+- "Refresh now" waits for a load already in progress.
+- Repeated errors and snapshots no longer linger after switching apps.
+- Stale badges keep provider rows on one line.
+- The sign-in form no longer keeps the password after signing in.
+- Last month's cost stays visible before the new month has any costs.
 - The collector's failure alert lists each failed health check once.
 
 ## [1.12.1] - 2026-12-25

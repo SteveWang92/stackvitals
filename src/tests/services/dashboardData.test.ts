@@ -623,6 +623,38 @@ describe('fetchDashboardData', () => {
     expect(data.projects[0].resources).toEqual([]);
   });
 
+  it('marks a domain failed when its newest Cloudflare collection failed', async () => {
+    const metric = (metricKey: string, status: StatusLevel, collectedAt: string) => ({
+      project_id: null,
+      metric_key: metricKey,
+      metric_value: status === 'healthy' ? 1 : 0,
+      status,
+      metadata: { domain: 'example.com' },
+      collected_at: collectedAt,
+      providers: { key: 'cloudflare', name: 'Cloudflare' },
+    });
+    const client = createClient({
+      resources: [
+        {
+          project_id: null,
+          resource_type: 'zone',
+          display_name: 'example.com',
+          metadata: { status: 'active' },
+          last_seen_at: '2026-06-29T10:00:00.000Z',
+          providers: { key: 'cloudflare', name: 'Cloudflare' },
+        },
+      ],
+      metric_snapshots: [
+        metric('cloudflare_domain_inventory_available', 'failed', '2026-06-30T10:00:00.000Z'),
+        metric('cloudflare_zone_active', 'healthy', '2026-06-29T10:00:00.000Z'),
+      ],
+    });
+
+    const data = await fetchDashboardData(client as never);
+
+    expect(data.domains[0]).toMatchObject({ status: 'failed', lastSync: '2026-06-29T10:00:00.000Z' });
+  });
+
   it('drops DNS records the collector stopped reporting while keeping a quiet zone', async () => {
     const resource = (resourceType: string, displayName: string, metadata: Record<string, unknown>, lastSeenAt: string) => ({
       project_id: null,
@@ -820,12 +852,14 @@ describe('buildProjectHistory', () => {
   it('treats a day with both a failed and a passing check as degraded, not down', () => {
     const history = buildProjectHistory(
       'acme-site',
-      [check('acme-site', '2026-06-29T02:00:00.000Z', 'failed', null), check('acme-site', '2026-06-29T14:00:00.000Z', 'healthy', 210)],
+      [check('acme-site', '2026-06-29T02:00:00.000Z', 'failed', 20000), check('acme-site', '2026-06-29T14:00:00.000Z', 'healthy', 210)],
       HISTORY_WINDOW_DAYS,
       now,
     );
 
     expect(history.uptime[29]).toEqual({ day: '2026-06-29', state: 'degraded', checks: 2, failed: 1 });
+    // The failed check's time is its timeout.
+    expect(history.latency[29].p50Ms).toBe(210);
   });
 
   it('reports a day as down only when every check failed', () => {

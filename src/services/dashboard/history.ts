@@ -1,3 +1,4 @@
+import { median } from '../../lib/chart';
 import type { LatencyPoint, ProjectHistory, UptimeDay } from '../../types';
 import type { HealthCheckHistoryRow } from './rows';
 
@@ -24,13 +25,6 @@ export function historySince(days: number, now = new Date()): string {
   const today = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
 
   return new Date(today - (days - 1) * 86_400_000).toISOString();
-}
-
-function median(values: number[]): number {
-  const sorted = values.slice().sort((a, b) => a - b);
-  const middle = Math.floor(sorted.length / 2);
-
-  return sorted.length % 2 === 0 ? (sorted[middle - 1] + sorted[middle]) / 2 : sorted[middle];
 }
 
 function groupChecksByDay(checks: HealthCheckHistoryRow[]): Map<string, HealthCheckHistoryRow[]> {
@@ -80,13 +74,15 @@ function buildUptimeDays(checks: HealthCheckHistoryRow[], days: string[]): Uptim
 
 /**
  * Median rather than mean: with a retry outlier on a low-sample day, the mean misrepresents
- * the typical response. Days without a check carry null so the sparkline renders a gap.
+ * the typical response. A failed check's time is a timeout or an error page, not a response
+ * time, so a day with no other check carries null and the sparkline renders a gap.
  */
 function buildLatencyPoints(checks: HealthCheckHistoryRow[], days: string[]): LatencyPoint[] {
   const byDay = groupChecksByDay(checks);
 
   return days.map((day) => {
     const times = (byDay.get(day) ?? [])
+      .filter((check) => check.status !== 'failed')
       .map((check) => check.response_time_ms)
       .filter((value): value is number => typeof value === 'number');
 
