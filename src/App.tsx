@@ -41,7 +41,7 @@ function DashboardContent({ data }: { data: DashboardData }) {
   const healthyProjects = projects.filter((project) => getOverallStatus([project.deployStatus, project.uptimeStatus]) === 'healthy').length;
   const attentionItems = buildAttentionItems(projects);
   const costRows = buildCostRows(data.costs);
-  const monthToDateCost = costRows.reduce((total, row) => total + row.amountUsd, 0);
+  const monthToDateCost = data.costs.length === 0 ? null : costRows.reduce((total, row) => total + row.amountUsd, 0);
 
   function showDetail(slug: ProjectSlug) {
     setSelectedSlug(slug);

@@ -27,7 +27,8 @@ export interface ProviderStatus {
 export interface CostSnapshot {
   provider: ProviderKey;
   serviceName: string;
-  monthToDateUsd: number | null;
+  /** Negative for a refund or credit. */
+  monthToDateUsd: number;
 }
 
 export interface ProjectResource {

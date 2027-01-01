@@ -15,6 +15,8 @@ below as its notes.
 
 ### Changed
 
+- Costs below one cent show as <$0.01.
+- Refunds and credits appear as negative cost lines and count in the totals.
 - Failed checks name the network problem, such as an unknown host or a refused connection.
 - GitHub Actions status and deploy status follow the repository's default branch.
 - Amplify deploy status follows the latest finished build. Grant the collector
@@ -24,6 +26,9 @@ below as its notes.
 
 ### Fixed
 
+- The Spend chart's axis shows exact labels when spend is a few cents.
+- A cost line stays listed when its newest amount cannot be read.
+- A month without cost data shows as Unknown instead of $0.00.
 - AWS costs billed in another currency are no longer shown as US dollars.
 - Resend domains beyond the account's first hundred are found.
 - AWS costs include every service of accounts whose cost report spans several pages.

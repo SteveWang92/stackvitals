@@ -1,7 +1,7 @@
 import { DollarSign } from 'lucide-react';
 import type { CostRow } from '../lib/costRows';
 import { periodSeries } from '../lib/periods';
-import { formatCurrencyUsd } from '../lib/status';
+import { formatCurrencyAxis, formatCurrencyUsd } from '../lib/status';
 import type { Period, PeriodMetric } from '../types';
 import { EmptyState } from './EmptyState';
 import { PeriodChart, type PeriodChartSeries } from './PeriodChart';
@@ -18,7 +18,7 @@ function CostSummary({
   lastMonthCostUsd,
 }: {
   costRows: CostRow[];
-  monthToDateCost: number;
+  monthToDateCost: number | null;
   lastMonthCostUsd: number | null;
 }) {
   const largestCost = costRows[0] ?? null;
@@ -53,7 +53,7 @@ export function CostPanel({
   periodMetrics,
 }: {
   costRows: CostRow[];
-  monthToDateCost: number;
+  monthToDateCost: number | null;
   lastMonthCostUsd: number | null;
   period: Period;
   periodMetrics: PeriodMetric[];
@@ -73,15 +73,19 @@ export function CostPanel({
         <DollarSign aria-hidden="true" size={18} />
         <h2>Cost Snapshot</h2>
       </div>
-      {(costRows.length > 0 || lastMonthCostUsd !== null) && (
+      {(monthToDateCost !== null || lastMonthCostUsd !== null) && (
         <CostSummary costRows={costRows} monthToDateCost={monthToDateCost} lastMonthCostUsd={lastMonthCostUsd} />
       )}
       <div className="period-charts">
-        <PeriodChart title="Spend" period={period} series={costSeries} formatValue={formatCurrencyUsd} />
+        <PeriodChart title="Spend" period={period} series={costSeries} formatValue={formatCurrencyUsd} formatAxis={formatCurrencyAxis} />
       </div>
       {costRows.length === 0 ? (
         <div className="panel-empty">
-          <EmptyState message="No cost rows are available. Run the cost collector or check provider credentials." title="No cost rows" />
+          {monthToDateCost === null ? (
+            <EmptyState message="No cost rows are available. Run the cost collector or check provider credentials." title="No cost rows" />
+          ) : (
+            <EmptyState message="Your providers have billed nothing this month." title="No costs this month" />
+          )}
         </div>
       ) : (
         <table>

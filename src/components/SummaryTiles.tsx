@@ -9,7 +9,7 @@ export function SummaryTiles({
   trackedApps: number;
   healthyProjects: number;
   providersNeedingAttention: number;
-  monthToDateCost: number;
+  monthToDateCost: number | null;
 }) {
   return (
     <section className="summary-grid" aria-label="Summary">

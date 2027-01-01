@@ -177,7 +177,7 @@ export async function fetchDashboardData(client: SupabaseClient): Promise<Dashbo
   return {
     projects: projects.map((project) => projectFromRows(project, rows)),
     domains: buildDomainSummaries(resources, metrics),
-    costs: costSnapshots.sort((a, b) => b.monthToDateUsd - a.monthToDateUsd),
+    costs: costSnapshots,
     collectorRuns: collectorRunSummaries(collectorRuns),
     openAiUsage: openAiUsageSummary(metrics, costs),
     githubActionsUsage: githubActionsUsageSummary(metrics, projects),

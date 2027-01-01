@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatCurrencyUsd, freshnessOf, getOverallStatus, isStaleSync } from '../../lib/status';
+import { formatCurrencyAxis, formatCurrencyUsd, freshnessOf, getOverallStatus, isStaleSync } from '../../lib/status';
 
 describe('getOverallStatus', () => {
   it('returns failed when any provider failed', () => {
@@ -21,8 +21,21 @@ describe('formatCurrencyUsd', () => {
     expect(formatCurrencyUsd(12.3)).toBe('$12.30');
   });
 
+  it('does not round a small cost to nothing', () => {
+    expect(formatCurrencyUsd(0.004)).toBe('<$0.01');
+    expect(formatCurrencyUsd(-0.004)).toBe('>-$0.01');
+    expect(formatCurrencyUsd(0.1 + 0.2 - 0.3)).toBe('$0.00');
+  });
+
   it('labels unknown costs', () => {
     expect(formatCurrencyUsd(null)).toBe('Unknown');
+  });
+});
+
+describe('formatCurrencyAxis', () => {
+  it('labels half of a five-cent axis exactly', () => {
+    expect(formatCurrencyAxis(0.025)).toBe('$0.025');
+    expect(formatCurrencyAxis(5)).toBe('$5.00');
   });
 });
 

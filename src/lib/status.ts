@@ -50,11 +50,19 @@ export function formatCurrencyUsd(value: number | null): string {
     return 'Unknown';
   }
 
-  return new Intl.NumberFormat('en-US', {
-    style: 'currency',
-    currency: 'USD',
-    maximumFractionDigits: 2,
-  }).format(value);
+  // Ten digits, as AWS bills, absorb the binary error of amounts that cancel out.
+  const amount = Number(value.toFixed(10));
+
+  if (amount !== 0 && Math.abs(amount) < 0.01) {
+    return amount > 0 ? '<$0.01' : '>-$0.01';
+  }
+
+  return new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(amount);
+}
+
+/** Axis labels, which halve the top of the axis and so can need more digits than a price. */
+export function formatCurrencyAxis(value: number): string {
+  return new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 10 }).format(value);
 }
 
 export function formatRelativeSync(value: string | null): string {

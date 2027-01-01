@@ -7,13 +7,10 @@ export interface CostRow {
   amountUsd: number;
 }
 
-/**
- * Order the cost snapshots for display, largest first. Rows without a positive amount are dropped
- * so empty cost lines never pad the table.
- */
+/** Order the cost snapshots for display, largest first. Lines that cost nothing never pad the table. */
 export function buildCostRows(costs: CostSnapshot[]): CostRow[] {
   return costs
-    .filter((cost): cost is CostSnapshot & { monthToDateUsd: number } => cost.monthToDateUsd !== null && cost.monthToDateUsd > 0)
+    .filter((cost) => cost.monthToDateUsd !== 0)
     .map((cost) => ({
       provider: cost.provider,
       label: displayCostLabel(cost.serviceName),

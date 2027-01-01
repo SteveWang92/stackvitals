@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { HISTORY_WINDOW_DAYS, buildProjectHistory, fetchDashboardData } from '../../services/dashboardData';
+import { buildCostRows } from '../../lib/costRows';
 import type { StatusLevel } from '../../types';
 
 type TableName = 'projects' | 'resources' | 'metric_snapshots' | 'cost_snapshots' | 'health_checks' | 'collector_runs' | 'metric_periods';
@@ -138,6 +139,54 @@ describe('fetchDashboardData', () => {
       }),
     ]);
     expect(data.lastMonthCostUsd).toBeNull();
+  });
+
+  it('counts refunds, and keeps the last readable amount of a line', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-06-29T12:00:00.000Z'));
+
+    const cost = (serviceName: string, amountUsd: number | null, day: string) => ({
+      project_id: null,
+      service_name: serviceName,
+      period_start: '2026-06-01',
+      period_end: '2026-06-30',
+      amount_usd: amountUsd,
+      metadata: {},
+      collected_at: `${day}T12:00:00.000Z`,
+      providers: { key: 'aws', name: 'AWS' },
+    });
+    const cost_snapshots = [
+      cost('Amazon EC2', null, '2026-06-29'),
+      cost('Amazon EC2', 4, '2026-06-28'),
+      cost('Credits', -1.5, '2026-06-29'),
+      cost('Amazon S3', 0, '2026-06-29'),
+    ];
+
+    const data = await fetchDashboardData(createClient({ cost_snapshots }) as never);
+
+    expect(buildCostRows(data.costs).map((row) => [row.label, row.amountUsd])).toEqual([
+      ['Amazon EC2', 4],
+      ['Credits', -1.5],
+    ]);
+  });
+
+  it('tells a month without readings from one that cost nothing', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-06-29T12:00:00.000Z'));
+
+    const free = {
+      project_id: null,
+      service_name: 'Amazon S3',
+      period_start: '2026-05-01',
+      period_end: '2026-06-01',
+      amount_usd: 0,
+      metadata: {},
+      collected_at: '2026-06-29T12:00:00.000Z',
+      providers: { key: 'aws', name: 'AWS' },
+    };
+
+    expect((await fetchDashboardData(createClient({}) as never)).lastMonthCostUsd).toBeNull();
+    expect((await fetchDashboardData(createClient({ cost_snapshots: [free] }) as never)).lastMonthCostUsd).toBe(0);
   });
 
   it('counts the same OpenAI line item once per OpenAI project', async () => {

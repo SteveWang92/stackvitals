@@ -1,6 +1,6 @@
 import { providerKey, stringMetadata, type CostSnapshotRow } from './rows';
 
-type PositiveCostSnapshotRow = CostSnapshotRow & { amount_usd: number };
+type ReadableCostSnapshotRow = CostSnapshotRow & { amount_usd: number };
 
 export interface CostPeriod {
   startDate: string;
@@ -33,10 +33,11 @@ function costLineKey(row: CostSnapshotRow): string {
   return [row.project_id ?? 'unallocated', providerKey(row), row.service_name, stringMetadata(row.metadata, 'projectId') ?? ''].join(':');
 }
 
-export function latestCostRows(rows: CostSnapshotRow[]): PositiveCostSnapshotRow[] {
-  const latest = new Map<string, CostSnapshotRow>();
+/** Each line's newest readable amount, so one unreadable collection does not hide the line. */
+export function latestCostRows(rows: CostSnapshotRow[]): ReadableCostSnapshotRow[] {
+  const latest = new Map<string, ReadableCostSnapshotRow>();
 
-  for (const row of rows) {
+  for (const row of rows.filter((candidate): candidate is ReadableCostSnapshotRow => candidate.amount_usd !== null)) {
     const key = `${costLineKey(row)}:${row.period_start}`;
     const existing = latest.get(key);
 
@@ -45,9 +46,10 @@ export function latestCostRows(rows: CostSnapshotRow[]): PositiveCostSnapshotRow
     }
   }
 
-  return Array.from(latest.values()).filter((row): row is PositiveCostSnapshotRow => row.amount_usd !== null && row.amount_usd > 0);
+  return Array.from(latest.values());
 }
 
-export function costTotal(rows: PositiveCostSnapshotRow[]): number | null {
+/** Null without any reading, which is not the same as having spent nothing. */
+export function costTotal(rows: ReadableCostSnapshotRow[]): number | null {
   return rows.length === 0 ? null : rows.reduce((total, row) => total + row.amount_usd, 0);
 }
