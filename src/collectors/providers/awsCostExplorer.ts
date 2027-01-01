@@ -58,9 +58,10 @@ function getLastMonthPeriod(now = new Date()): { start: string; end: string } {
 }
 
 function parseAmount(metrics: CostExplorerMetrics | undefined): number | null {
-  const amount = metrics?.UnblendedCost?.Amount;
+  const { Amount: amount, Unit: unit } = metrics?.UnblendedCost ?? {};
 
-  if (amount === undefined) {
+  // Every total is in dollars, so an amount in another currency cannot be added to them.
+  if (amount === undefined || unit !== 'USD') {
     return null;
   }
 

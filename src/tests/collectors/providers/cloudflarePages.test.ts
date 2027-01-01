@@ -105,9 +105,10 @@ describe('collectCloudflarePages', () => {
     expect(result.errors[0].message).toContain('API timeout');
     expect(result.errors[0].retryable).toBe(true);
 
-    const metric = result.metrics.find((m) => m.metricKey === 'cloudflare_pages_deploy_status');
-    expect(metric!.status).toBe('failed');
-    expect(metric!.metricValue).toBe(0);
+    // An unreadable project says nothing about its deployment.
+    expect(result.metrics).toEqual([
+      expect.objectContaining({ metricKey: 'cloudflare_pages_project_available', metricValue: 0, status: 'failed' }),
+    ]);
   });
 
   it('reports partial_success when one target succeeds and another fails', async () => {

@@ -23,6 +23,7 @@ function summary(overrides: Partial<CollectorRunSummary> = {}): CollectorRunSumm
     status: 'success',
     startedAt: '2026-06-27T00:00:00.000Z',
     finishedAt: '2026-06-27T00:00:02.000Z',
+    recorded: true,
     results: [result()],
     ...overrides,
   };

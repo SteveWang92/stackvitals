@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { runCollectors } from '../../collectors/runCollectors';
 import type { CollectorAdapterResult, ProviderAdapter } from '../../collectors/types';
 
@@ -59,7 +59,10 @@ describe('runCollectors', () => {
     });
   });
 
-  it('surfaces recorder failures without blocking later adapters', async () => {
+  it('surfaces a failed snapshot write on the recorded run without blocking later adapters', async () => {
+    const recordRun = vi.fn(async (result: CollectorAdapterResult) =>
+      expect(result.errors).toHaveLength(result.provider === 'http' ? 1 : 0),
+    );
     const summary = await runCollectors(
       [
         {
@@ -73,15 +76,18 @@ describe('runCollectors', () => {
       ],
       {
         recorder: {
-          recordCollectorResult: async (result) => {
+          recordSnapshots: async (result) => {
             if (result.provider === 'http') {
               throw new Error('database unavailable');
             }
           },
+          recordRun,
         },
       },
     );
 
+    expect(recordRun).toHaveBeenCalledTimes(2);
+    expect(summary.recorded).toBe(false);
     expect(summary.status).toBe('partial_success');
     expect(summary.results[0]).toMatchObject({
       provider: 'http',

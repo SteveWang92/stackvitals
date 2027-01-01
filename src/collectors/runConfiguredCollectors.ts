@@ -19,10 +19,12 @@ import {
   EXAMPLE_CONFIG_PATH,
   configPathFromArgs,
   hasAwsAppBackend,
+  hubCredentials,
   isAwsCostExplorerEnabled,
   isExampleConfigPath,
   loadLocalEnv,
   readCollectorConfig,
+  withoutTrailingSlash,
 } from './config';
 import { createLiveAmplifyClient, createLiveAwsAppBackendClient, createLiveCostExplorerClient } from './liveClients/aws';
 import { createLiveResendClient } from './liveClients/resend';
@@ -43,11 +45,6 @@ function hasAwsCredentials(): boolean {
   return Boolean(process.env.AWS_ACCESS_KEY_ID && process.env.AWS_SECRET_ACCESS_KEY);
 }
 
-// The clients append paths that start with a slash.
-function withoutTrailingSlash(url: string): string {
-  return url.replace(/\/+$/, '');
-}
-
 // Unset workflow secrets and blank `.env` entries both arrive as empty strings.
 function githubActionsToken(): string | undefined {
   return process.env.GH_ACTIONS_TOKEN || process.env.GITHUB_TOKEN;
@@ -65,10 +62,7 @@ function githubRepositoryParts(repository: string): { owner: string; repo: strin
 
 loadLocalEnv();
 
-const hubSupabaseUrl = withoutTrailingSlash(process.env.VITE_SUPABASE_URL ?? '');
-const rawHubSupabaseSecretKey = process.env.HUB_SUPABASE_SECRET_KEY;
-const hubSupabaseSecretKey = rawHubSupabaseSecretKey?.startsWith('sb_secret_') ? rawHubSupabaseSecretKey : undefined;
-const hubWrite = hubSupabaseUrl && hubSupabaseSecretKey ? { url: hubSupabaseUrl, secretKey: hubSupabaseSecretKey } : undefined;
+const hubWrite = hubCredentials(process.env);
 const configPath = await configPathFromArgs(process.argv);
 
 // The inventory sync deactivates every project the config omits and deletes its data, so
@@ -283,11 +277,17 @@ const recorder = hubWrite
   : undefined;
 
 if (hubWrite) {
-  await createLiveSupabaseConfiguredInventoryClient(hubWrite.url, hubWrite.secretKey).sync(inventory, config.domains ?? []);
-}
+  const inventoryClient = createLiveSupabaseConfiguredInventoryClient(hubWrite.url, hubWrite.secretKey);
 
-if (hubSupabaseUrl && rawHubSupabaseSecretKey && !hubSupabaseSecretKey) {
-  console.warn('Collector result recording skipped: configure HUB_SUPABASE_SECRET_KEY with an sb_secret_ key.');
+  await inventoryClient.upsertProjects(inventory);
+
+  // Leftover rows of removed projects do not stop today's collection, but still fail the run.
+  try {
+    await inventoryClient.removeUnconfigured(inventory, config.domains ?? []);
+  } catch (error) {
+    console.error(`Inventory cleanup failed: ${getErrorMessage(error, 'unknown error')}`);
+    process.exitCode = 1;
+  }
 }
 
 const summary = await runCollectors(adapters, { recorder });
@@ -337,11 +337,11 @@ if (process.env.GITHUB_STEP_SUMMARY) {
   await appendFile(process.env.GITHUB_STEP_SUMMARY, buildGithubStepSummary(summary));
 }
 
-// Retention runs after the write, and only when this run could write at all — pruning from a
-// collector that just failed to record anything would trim history while adding none. A prune
+// Retention runs after the write, and only when every result was written — pruning from a
+// collector that just failed to record would trim history while adding none. A prune
 // failure is logged rather than thrown: the run's collected data is already safely stored, and
 // storage housekeeping is not worth turning a good run into a failed one.
-if (hubWrite) {
+if (hubWrite && summary.recorded) {
   try {
     const pruneClient = createLiveSupabaseSnapshotPruneClient(hubWrite.url, hubWrite.secretKey);
 

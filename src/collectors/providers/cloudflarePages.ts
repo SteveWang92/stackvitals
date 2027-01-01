@@ -108,7 +108,7 @@ export async function collectCloudflarePages(
         metrics.push({
           projectSlug: target.projectSlug,
           provider: 'cloudflare',
-          metricKey: 'cloudflare_pages_deploy_status',
+          metricKey: 'cloudflare_pages_project_available',
           metricValue: 0,
           status: 'failed',
           metadata: { projectName: target.projectName },

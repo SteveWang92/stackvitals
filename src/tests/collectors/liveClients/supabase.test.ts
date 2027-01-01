@@ -79,7 +79,6 @@ describe('createLiveSupabaseCollectorRunClient', () => {
     const emptyResponse = { ok: true, status: 204, text: async () => '' } as Response;
     const fetchMock = vi
       .fn()
-      .mockResolvedValueOnce(emptyResponse)
       .mockResolvedValueOnce({
         ok: true,
         status: 200,
@@ -103,7 +102,10 @@ describe('createLiveSupabaseCollectorRunClient', () => {
     vi.stubGlobal('fetch', fetchMock);
 
     const client = createLiveSupabaseConfiguredInventoryClient('https://example.supabase.co', 'sb_secret_test-key');
-    await client.sync([{ slug: 'shared_bill', name: 'Shared Bill', publicUrl: 'https://share.example', providers: ['http'] }], []);
+    await client.removeUnconfigured(
+      [{ slug: 'shared_bill', name: 'Shared Bill', publicUrl: 'https://share.example', providers: ['http'] }],
+      [],
+    );
 
     expect(fetchMock).toHaveBeenCalledWith(
       'https://example.supabase.co/rest/v1/metric_snapshots?project_id=eq.shared-bill-id&provider_id=in.(resend-id,supabase-id)',
@@ -144,7 +146,6 @@ describe('createLiveSupabaseCollectorRunClient', () => {
     const json = (body: unknown) => ({ ok: true, status: 200, text: async () => JSON.stringify(body) }) as Response;
     const fetchMock = vi
       .fn()
-      .mockResolvedValueOnce(emptyResponse)
       .mockResolvedValueOnce(json([{ id: 'site-id', slug: 'site', is_active: true }]))
       .mockResolvedValueOnce(json([{ id: 'cloudflare-id', key: 'cloudflare' }]))
       // The configured project has no HTTP provider, so its health checks are cleared first.
@@ -175,7 +176,7 @@ describe('createLiveSupabaseCollectorRunClient', () => {
     vi.stubGlobal('fetch', fetchMock);
 
     const client = createLiveSupabaseConfiguredInventoryClient('https://example.supabase.co', 'test-key');
-    await client.sync(
+    await client.removeUnconfigured(
       [{ slug: 'site', name: 'Site', publicUrl: null, providers: ['cloudflare'] }],
       [
         { provider: 'cloudflare', projectSlug: 'site', domains: ['site.example'] },

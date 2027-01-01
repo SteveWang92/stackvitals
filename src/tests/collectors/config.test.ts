@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
   configuredProjectInventory,
+  hubCredentials,
   isAwsCostExplorerEnabled,
   readCollectorConfig,
   resolveEnvPlaceholders,
@@ -67,6 +68,16 @@ describe('resolveEnvPlaceholders', () => {
   });
 });
 
+describe('hubCredentials', () => {
+  it('refuses a key it could not write with, and allows a run without one', () => {
+    const VITE_SUPABASE_URL = 'https://hub.example/';
+
+    expect(hubCredentials({ VITE_SUPABASE_URL, HUB_SUPABASE_SECRET_KEY: '' })).toBeUndefined();
+    expect(() => hubCredentials({ VITE_SUPABASE_URL, HUB_SUPABASE_SECRET_KEY: 'legacy' })).toThrow('must be an sb_secret_ key');
+    expect(() => hubCredentials({ HUB_SUPABASE_SECRET_KEY: 'sb_secret_x' })).toThrow('without VITE_SUPABASE_URL');
+  });
+});
+
 describe('isAwsCostExplorerEnabled', () => {
   const config = { projects: [] } satisfies CollectorConfig;
 
@@ -126,29 +137,42 @@ describe('configuredProjectInventory', () => {
 });
 
 describe('readCollectorConfig', () => {
-  it('resolves project details in the inventory but keeps providers whose secret is blank', async () => {
+  async function read(config: unknown, env: Record<string, string>) {
     const directory = await mkdtemp(join(tmpdir(), 'stackvitals-config-'));
     const path = join(directory, 'config.json');
 
     try {
-      const project = {
-        slug: 'app',
-        name: 'App',
-        publicUrl: '${APP_URL}',
-        resources: {
-          supabaseProjectRef: 'ref',
-          supabaseAggregateRpcName: 'collect',
-          supabaseUrl: 'https://ref.example',
-          supabaseServiceRoleKey: '${APP_KEY}',
-        },
-      };
-      await writeFile(path, JSON.stringify({ projects: [project] }));
+      await writeFile(path, JSON.stringify(config));
 
-      const { inventory } = await readCollectorConfig(path, { APP_URL: 'https://app.example', APP_KEY: '' });
-
-      expect(inventory).toEqual([{ slug: 'app', name: 'App', publicUrl: 'https://app.example', providers: ['http', 'supabase'] }]);
+      return await readCollectorConfig(path, env);
     } finally {
       await rm(directory, { recursive: true });
     }
+  }
+
+  it('rejects a domain group whose project does not exist', async () => {
+    const config = {
+      projects: [{ slug: 'app', name: 'App' }],
+      domains: [{ provider: 'cloudflare', projectSlug: 'ap', domains: ['app.example'] }],
+    };
+
+    await expect(read(config, {})).rejects.toThrow('domains.projectSlug "ap"');
+  });
+
+  it('resolves project details in the inventory but keeps providers whose secret is blank', async () => {
+    const project = {
+      slug: 'app',
+      name: 'App',
+      publicUrl: '${APP_URL}',
+      resources: {
+        supabaseProjectRef: 'ref',
+        supabaseAggregateRpcName: 'collect',
+        supabaseUrl: 'https://ref.example',
+        supabaseServiceRoleKey: '${APP_KEY}',
+      },
+    };
+    const { inventory } = await read({ projects: [project] }, { APP_URL: 'https://app.example', APP_KEY: '' });
+
+    expect(inventory).toEqual([{ slug: 'app', name: 'App', publicUrl: 'https://app.example', providers: ['http', 'supabase'] }]);
   });
 });

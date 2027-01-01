@@ -1,6 +1,6 @@
 import { AmplifyClient as AwsAmplifyClient, GetAppCommand, GetBranchCommand, ListJobsCommand } from '@aws-sdk/client-amplify';
 import { CognitoIdentityProviderClient as AwsCognitoClient, DescribeUserPoolCommand } from '@aws-sdk/client-cognito-identity-provider';
-import { CostExplorerClient as AwsCostExplorerClient, GetCostAndUsageCommand } from '@aws-sdk/client-cost-explorer';
+import { CostExplorerClient as AwsCostExplorerClient, GetCostAndUsageCommand, type ResultByTime } from '@aws-sdk/client-cost-explorer';
 import { DescribeTableCommand, DynamoDBClient as AwsDynamoDbClient } from '@aws-sdk/client-dynamodb';
 import { GetInstanceCommand, GetInstanceMetricDataCommand, LightsailClient as AwsLightsailClient } from '@aws-sdk/client-lightsail';
 import type { AmplifyClient } from '../providers/amplify';
@@ -62,10 +62,18 @@ export function createLiveCostExplorerClient(region: string): CostExplorerClient
 
   return {
     getCostAndUsage: async (input) => {
-      const result = await client.send(new GetCostAndUsageCommand(input));
+      const results: ResultByTime[] = [];
+      let NextPageToken: string | undefined;
+
+      do {
+        const page = await client.send(new GetCostAndUsageCommand({ ...input, NextPageToken }));
+
+        results.push(...(page.ResultsByTime ?? []));
+        NextPageToken = page.NextPageToken;
+      } while (NextPageToken);
 
       return {
-        ResultsByTime: result.ResultsByTime?.map((timePeriod) => ({
+        ResultsByTime: results.map((timePeriod) => ({
           TimePeriod: {
             Start: timePeriod.TimePeriod?.Start,
             End: timePeriod.TimePeriod?.End,

@@ -129,9 +129,12 @@ describe('collectAwsCostExplorer', () => {
     ]);
   });
 
-  it('marks malformed cost amounts as partial warning signals', async () => {
+  it.each([
+    ['malformed cost amounts', { amount: 'not-a-number' }],
+    ['amounts billed in another currency', { amount: '12.5', unit: 'CNY' }],
+  ])('marks %s as partial warning signals', async (_name, cost) => {
     const result = await collectAwsCostExplorer({
-      client: createClient([{ serviceName: 'AWS Amplify', amount: 'not-a-number' }]),
+      client: createClient([{ serviceName: 'AWS Amplify', ...cost }]),
       now: new Date('2026-06-27T12:00:00.000Z'),
     });
 

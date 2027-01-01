@@ -23,6 +23,17 @@ below as its notes.
 
 ### Fixed
 
+- AWS costs billed in another currency are no longer shown as US dollars.
+- Resend domains beyond the account's first hundred are found.
+- AWS costs include every service of accounts whose cost report spans several pages.
+- A domain with zones in several Cloudflare accounts reports its active zone.
+- Cloudflare Pages deploy status skips commits that were not built.
+- A failed Cloudflare Pages request no longer shows as a failed deployment.
+- A domain group naming an unknown project is rejected before anything is collected.
+- Collection continues when old data of a removed project cannot be deleted.
+- A collector run stops at once when its hub Supabase credentials are unusable.
+- Old snapshots are kept when a collector run could not save its results.
+- A collector run whose results could not be saved appears on the Collectors tab.
 - Health checks are saved for every site when one of them cannot be reached.
 - Cancelled GitHub Actions runs and Cloudflare Pages deployments no longer count as failures.
 - A failed GitHub request for an earlier attempt no longer hides the repository's figures.

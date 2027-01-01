@@ -194,12 +194,14 @@ export function createSupabaseCollectorRunRecorder(client: SupabaseCollectorRunC
   }
 
   return {
-    recordCollectorResult: async (result) => {
+    recordSnapshots: async (result) => {
       await client.upsertResources(await resourceRows(result.resources, result.finishedAt));
       await client.insertMetricSnapshots(await metricRows(result.metrics));
       await client.insertCostSnapshots(await costRows(result.costs));
       await client.insertHealthChecks(await healthRows(result.healthChecks));
       await client.upsertDailyMetrics(await dailyMetricRows(result.dailyMetrics ?? []));
+    },
+    recordRun: async (result) => {
       await client.insertCollectorRun({
         provider_id: await providerId(result.provider),
         started_at: result.startedAt,

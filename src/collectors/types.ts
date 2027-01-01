@@ -91,12 +91,16 @@ export interface ProviderAdapter {
 }
 
 export interface CollectorRunRecorder {
-  recordCollectorResult: (result: CollectorAdapterResult) => Promise<void>;
+  recordSnapshots: (result: CollectorAdapterResult) => Promise<void>;
+  /** The row the Collectors tab lists, written even when the snapshots could not be. */
+  recordRun: (result: CollectorAdapterResult) => Promise<void>;
 }
 
 export interface CollectorRunSummary {
   status: CollectorRunStatus;
   startedAt: string;
   finishedAt: string;
+  /** Whether every result was written to the hub. */
+  recorded: boolean;
   results: CollectorAdapterResult[];
 }

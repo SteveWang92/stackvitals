@@ -23,6 +23,7 @@ function summary(results: CollectorAdapterResult[], status: CollectorRunSummary[
     status,
     startedAt: '2026-07-30T00:00:00.000Z',
     finishedAt: '2026-07-30T00:00:01.000Z',
+    recorded: true,
     results,
   };
 }

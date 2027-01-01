@@ -175,6 +175,31 @@ export function loadLocalEnv(): void {
   }
 }
 
+/** The clients append paths that start with a slash. */
+export function withoutTrailingSlash(url: string): string {
+  return url.replace(/\/+$/, '');
+}
+
+/** Where results are written, or undefined without a key, when the run only prints them. */
+export function hubCredentials(env: Record<string, string | undefined>): { url: string; secretKey: string } | undefined {
+  const url = withoutTrailingSlash(env.VITE_SUPABASE_URL ?? '');
+  const secretKey = env.HUB_SUPABASE_SECRET_KEY;
+
+  if (!secretKey) {
+    return undefined;
+  }
+
+  if (!secretKey.startsWith('sb_secret_')) {
+    throw new Error('HUB_SUPABASE_SECRET_KEY must be an sb_secret_ key.');
+  }
+
+  if (!url) {
+    throw new Error('HUB_SUPABASE_SECRET_KEY is set without VITE_SUPABASE_URL.');
+  }
+
+  return { url, secretKey };
+}
+
 /** `--config <path>` when given, else `projects.config.json` when present, else the example. */
 export async function configPathFromArgs(args: string[]): Promise<string> {
   const explicit = getArgValue(args, '--config');
@@ -214,6 +239,13 @@ export async function readCollectorConfig(
 
   if (openAiLookbackDays !== undefined && openAiLookbackDays > MAX_OPENAI_LOOKBACK_DAYS) {
     throw new Error(`openAi.usageLookbackDays must be at most ${MAX_OPENAI_LOOKBACK_DAYS} in ${path}, got ${openAiLookbackDays}.`);
+  }
+
+  // A mistyped slug would attribute the domains to nothing and delete the owner's stored ones.
+  for (const { projectSlug } of config.domains ?? []) {
+    if (projectSlug && !config.projects.some((project) => project.slug === projectSlug)) {
+      throw new Error(`domains.projectSlug "${projectSlug}" in ${path} matches no project.`);
+    }
   }
 
   const inventory = configuredProjectInventory(parsed).map((project, index) => {

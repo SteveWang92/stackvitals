@@ -61,11 +61,12 @@ function createClient(overrides: Partial<SupabaseCollectorRunClient> = {}) {
 }
 
 describe('createSupabaseCollectorRunRecorder', () => {
-  it('persists normalized collector result rows before recording the run', async () => {
+  it('persists normalized collector result rows and the run', async () => {
     const client = createClient();
     const recorder = createSupabaseCollectorRunRecorder(client);
 
-    await recorder.recordCollectorResult(result);
+    await recorder.recordSnapshots(result);
+    await recorder.recordRun(result);
 
     expect(client.getProviderId).toHaveBeenCalledExactlyOnceWith('http');
     expect(client.getProjectId).toHaveBeenCalledExactlyOnceWith('acme_site');
@@ -131,7 +132,7 @@ describe('createSupabaseCollectorRunRecorder', () => {
   it('writes a resource reported twice only once', async () => {
     const client = createClient();
 
-    await createSupabaseCollectorRunRecorder(client).recordCollectorResult({
+    await createSupabaseCollectorRunRecorder(client).recordSnapshots({
       ...result,
       resources: [...result.resources, ...result.resources],
     });
@@ -143,7 +144,7 @@ describe('createSupabaseCollectorRunRecorder', () => {
     const client = createClient();
     const errors = [{ projectSlug: 'acme_site', message: 'Health check failed', retryable: true }];
 
-    await createSupabaseCollectorRunRecorder(client).recordCollectorResult({ ...result, adapterKey: 'example', errors });
+    await createSupabaseCollectorRunRecorder(client).recordRun({ ...result, adapterKey: 'example', errors });
 
     expect(client.insertCollectorRun).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -159,6 +160,6 @@ describe('createSupabaseCollectorRunRecorder', () => {
     });
     const recorder = createSupabaseCollectorRunRecorder(client);
 
-    await expect(recorder.recordCollectorResult(result)).rejects.toThrow('permission denied');
+    await expect(recorder.recordSnapshots(result)).rejects.toThrow('permission denied');
   });
 });

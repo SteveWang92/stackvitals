@@ -43,6 +43,7 @@ interface CloudflarePagesDeploymentResponse {
   id?: string;
   url?: string | null;
   environment?: string;
+  is_skipped?: boolean;
   latest_stage?: {
     name?: string;
     status?: string;
@@ -156,8 +157,9 @@ export function createLiveCloudflareClient(apiToken: string, accountId?: string)
 
   return {
     getDomainInventory: async (domain) => {
-      const zones = await request<CloudflareZoneResponse[]>(`/zones?name=${encodeURIComponent(domain)}&per_page=1`);
-      const zoneResponse = zones[0];
+      const zones = await request<CloudflareZoneResponse[]>(`/zones?name=${encodeURIComponent(domain)}`);
+      // Several accounts can hold the same domain, but only one zone of it is active.
+      const zoneResponse = zones.find((zone) => zone.status === 'active') ?? zones[0];
 
       if (!zoneResponse) {
         throw new Error(`Cloudflare zone ${domain} was not found.`);
@@ -192,7 +194,11 @@ export function createLiveCloudflarePagesClient(apiToken: string, accountId: str
         `/accounts/${encodeURIComponent(accountId)}/pages/projects/${encodeURIComponent(projectName)}/deployments?env=production&per_page=25`,
       );
 
-      return deployments.map(normalizeDeployment).filter((deployment): deployment is CloudflarePagesDeployment => Boolean(deployment));
+      // A commit that was not built, such as one outside the watched paths, never went live.
+      return deployments
+        .filter((deployment) => !deployment.is_skipped)
+        .map(normalizeDeployment)
+        .filter((deployment): deployment is CloudflarePagesDeployment => Boolean(deployment));
     },
   };
 }

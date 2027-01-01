@@ -17,13 +17,11 @@ function getRunStatus(results: CollectorAdapterResult[]): CollectorRunStatus {
   return 'partial_success';
 }
 
-async function recordResult(result: CollectorAdapterResult, recorder?: CollectorRunRecorder): Promise<void> {
-  if (!recorder) {
-    return;
-  }
-
+async function write(result: CollectorAdapterResult, record: (result: CollectorAdapterResult) => Promise<void>): Promise<boolean> {
   try {
-    await recorder.recordCollectorResult(result);
+    await record(result);
+
+    return true;
   } catch (error) {
     result.errors.push({
       message: `collector result write failed: ${getErrorMessage(error, 'Unknown collector error')}`,
@@ -35,6 +33,8 @@ async function recordResult(result: CollectorAdapterResult, recorder?: Collector
     }
 
     result.summary = `${result.summary} Collector run recording failed.`;
+
+    return false;
   }
 }
 
@@ -44,6 +44,7 @@ export async function runCollectors(
 ): Promise<CollectorRunSummary> {
   const startedAt = new Date().toISOString();
   const results: CollectorAdapterResult[] = [];
+  let recorded = options.recorder !== undefined;
 
   for (const adapter of adapters) {
     let result: CollectorAdapterResult;
@@ -73,7 +74,13 @@ export async function runCollectors(
       };
     }
 
-    await recordResult(result, options.recorder);
+    if (options.recorder) {
+      const snapshots = await write(result, options.recorder.recordSnapshots);
+      const run = await write(result, options.recorder.recordRun);
+
+      recorded = recorded && snapshots && run;
+    }
+
     results.push(result);
   }
 
@@ -81,6 +88,7 @@ export async function runCollectors(
     status: getRunStatus(results),
     startedAt,
     finishedAt: new Date().toISOString(),
+    recorded,
     results,
   };
 }

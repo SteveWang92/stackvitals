@@ -93,29 +93,34 @@ export function createLiveSupabaseConfiguredInventoryClient(url: string, secretK
   }
 
   return {
-    sync: async (configuredProjects: ConfiguredProjectInventory[], configuredDomains: DomainGroupConfig[]): Promise<void> => {
-      const now = new Date().toISOString();
-
-      if (configuredProjects.length > 0) {
-        await requestJson<unknown>(
-          `${url}/rest/v1/projects?on_conflict=slug`,
-          {
-            method: 'POST',
-            headers: { ...apiHeaders, Prefer: 'resolution=merge-duplicates,return=minimal' },
-            body: JSON.stringify(
-              configuredProjects.map((project) => ({
-                slug: project.slug,
-                name: project.name,
-                public_url: project.publicUrl,
-                is_active: true,
-                updated_at: now,
-              })),
-            ),
-          },
-          'projects configured-inventory sync failed',
-        );
+    /** Creates or updates the configured projects, which every recorded row refers to. */
+    upsertProjects: async (configuredProjects: ConfiguredProjectInventory[]): Promise<void> => {
+      if (configuredProjects.length === 0) {
+        return;
       }
 
+      const now = new Date().toISOString();
+
+      await requestJson<unknown>(
+        `${url}/rest/v1/projects?on_conflict=slug`,
+        {
+          method: 'POST',
+          headers: { ...apiHeaders, Prefer: 'resolution=merge-duplicates,return=minimal' },
+          body: JSON.stringify(
+            configuredProjects.map((project) => ({
+              slug: project.slug,
+              name: project.name,
+              public_url: project.publicUrl,
+              is_active: true,
+              updated_at: now,
+            })),
+          ),
+        },
+        'projects configured-inventory sync failed',
+      );
+    },
+    /** Retires projects, providers and domains the config no longer names. */
+    removeUnconfigured: async (configuredProjects: ConfiguredProjectInventory[], configuredDomains: DomainGroupConfig[]): Promise<void> => {
       const [projects, providers] = await Promise.all([
         requestJson<ProjectInventoryRow[]>(
           `${url}/rest/v1/projects?select=id,slug,is_active`,
@@ -140,7 +145,7 @@ export function createLiveSupabaseConfiguredInventoryClient(url: string, secretK
               {
                 method: 'PATCH',
                 headers: { ...apiHeaders, Prefer: 'return=minimal' },
-                body: JSON.stringify({ is_active: false, updated_at: now }),
+                body: JSON.stringify({ is_active: false, updated_at: new Date().toISOString() }),
               },
               `project ${project.slug} deactivation failed`,
             );

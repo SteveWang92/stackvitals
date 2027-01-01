@@ -1,6 +1,7 @@
 import type { ResendClient } from '../providers/resend';
 
 interface ResendDomainResponse {
+  id: string;
   name?: string;
   status?: string;
   region?: string;
@@ -8,6 +9,7 @@ interface ResendDomainResponse {
 
 interface ResendDomainsListResponse {
   data?: ResendDomainResponse[];
+  has_more?: boolean;
 }
 
 export function createLiveResendClient(apiKey: string): ResendClient {
@@ -28,13 +30,26 @@ export function createLiveResendClient(apiKey: string): ResendClient {
     return JSON.parse(text) as T;
   }
 
+  async function listDomains(): Promise<ResendDomainResponse[]> {
+    const domains: ResendDomainResponse[] = [];
+    let page: ResendDomainsListResponse;
+
+    do {
+      const after = domains[domains.length - 1]?.id;
+
+      page = await request<ResendDomainsListResponse>(`/domains?limit=100${after ? `&after=${encodeURIComponent(after)}` : ''}`);
+      domains.push(...(page.data ?? []));
+    } while (page.has_more && page.data?.length);
+
+    return domains;
+  }
+
   // Shared by every domain, since Resend allows only a few requests a second.
-  let domainList: Promise<ResendDomainsListResponse> | undefined;
+  let domainList: Promise<ResendDomainResponse[]> | undefined;
 
   async function findDomain(domain: string): Promise<ResendDomainResponse> {
-    domainList ??= request<ResendDomainsListResponse>('/domains?limit=100');
-    const list = await domainList;
-    const matched = (list.data ?? []).find((candidate) => candidate.name?.toLowerCase() === domain.toLowerCase());
+    domainList ??= listDomains();
+    const matched = (await domainList).find((candidate) => candidate.name?.toLowerCase() === domain.toLowerCase());
 
     if (!matched) {
       throw new Error(`Resend domain ${domain} was not found in the account.`);
