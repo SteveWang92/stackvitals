@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatCurrencyAxis, formatCurrencyUsd, freshnessOf, getOverallStatus, isStaleSync } from '../../lib/status';
+import { formatCurrencyAxis, formatCurrencyUsd, formatRelativeSync, freshnessOf, getOverallStatus, isStaleSync } from '../../lib/status';
 
 describe('getOverallStatus', () => {
   it('returns failed when any provider failed', () => {
@@ -36,6 +36,15 @@ describe('formatCurrencyAxis', () => {
   it('labels half of a five-cent axis exactly', () => {
     expect(formatCurrencyAxis(0.025)).toBe('$0.025');
     expect(formatCurrencyAxis(5)).toBe('$5.00');
+  });
+});
+
+describe('formatRelativeSync', () => {
+  it('names the year of a sync from another year only', () => {
+    const year = new Date().getFullYear();
+
+    expect(formatRelativeSync(`${year - 1}-06-15T12:00:00.000Z`)).toContain(String(year - 1));
+    expect(formatRelativeSync(`${year}-06-15T12:00:00.000Z`)).not.toContain(String(year));
   });
 });
 

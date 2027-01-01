@@ -36,7 +36,6 @@ export interface ProjectResource {
   provider: ProviderKey;
   type: string;
   name: string;
-  status: StatusLevel;
   detail: string;
 }
 

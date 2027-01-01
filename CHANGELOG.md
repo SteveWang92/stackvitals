@@ -17,6 +17,8 @@ below as its notes.
 
 ### Changed
 
+- Resources no longer carry a status badge, which was always Healthy.
+- Recent Snapshots leaves out domain figures, which the Domains tab shows.
 - Costs below one cent show as <$0.01.
 - Refunds and credits appear as negative cost lines and count in the totals.
 - Failed checks name the network problem, such as an unknown host or a refused connection.
@@ -28,6 +30,9 @@ below as its notes.
 
 ### Fixed
 
+- Sync times from another year show their year.
+- A failed collector run no longer moves that collector's Last synced time.
+- Collectors and repositories removed from the config leave the dashboard.
 - DNS records disappear from the Domains tab when a zone's last record is removed.
 - An unreadable domain expiry date shows as Unknown instead of breaking the Domains tab.
 - Days until a domain expires count from today, even when its last reading is older.

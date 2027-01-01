@@ -41,6 +41,17 @@ describe('latestSnapshotRows', () => {
   });
 });
 
+describe('latestSnapshotRows for Cloudflare', () => {
+  it('leaves domain metrics to the Domains tab but keeps the Pages deploy', () => {
+    const rows = latestSnapshotRows([
+      metric('cloudflare_dns_record_count', 9, { domain: 'example.com' }),
+      metric('cloudflare_pages_deploy_status', 1, { projectName: 'site' }),
+    ]);
+
+    expect(rows.map((row) => row.metric_key)).toEqual(['cloudflare_pages_deploy_status']);
+  });
+});
+
 describe('latestMetricRowsBySubject', () => {
   it('keeps every metric a subject emitted in its newest collection', () => {
     const rows = latestMetricRowsBySubject([

@@ -151,7 +151,6 @@ export function projectFromRows(project: ProjectRow, rows: DashboardRows): Proje
         provider: providerKey(resource),
         type: resource.resource_type,
         name: resource.display_name,
-        status: 'healthy',
         detail: resourceDetail(resource),
       })),
     recentSnapshots: latestSnapshotRows(metrics)

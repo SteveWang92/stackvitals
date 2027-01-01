@@ -57,6 +57,18 @@ describe('openAiUsageSummary', () => {
 });
 
 describe('githubActionsUsageSummary', () => {
+  it('leaves out a repository that is no longer configured', () => {
+    const usage = githubActionsUsageSummary(
+      [
+        metric('github', 'github_actions_latest_run_status', 1, '2026-07-01T10:00:00.000Z', { repository: 'owner/app' }),
+        metric('github', 'github_actions_latest_run_status', 0, '2026-06-25T10:00:00.000Z', { repository: 'owner/old-app' }),
+      ],
+      [],
+    );
+
+    expect(usage.rows.map((row) => row.repository)).toEqual(['owner/app']);
+  });
+
   it('dates the figures by their own collection, not by a later failed one', () => {
     const usage = githubActionsUsageSummary(
       [

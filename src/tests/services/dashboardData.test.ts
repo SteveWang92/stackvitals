@@ -361,7 +361,6 @@ describe('fetchDashboardData', () => {
         provider: 'github',
         type: 'repository',
         name: 'owner/status-hub',
-        status: 'healthy',
         detail: 'Last seen 2026-06-30T10:00:00.000Z',
       },
     ]);

@@ -8,7 +8,7 @@ import type {
   PeriodMetric,
   ProjectStatus,
 } from '../types';
-import { collectorRunSummaries } from './dashboard/collectorRuns';
+import { collectorRunSummaries, currentCollectorRuns } from './dashboard/collectorRuns';
 import { costTotal, currentMonthBounds, isPeriodRow, lastMonthBounds, latestCostRows } from './dashboard/costs';
 import { buildDomainSummaries } from './dashboard/domains';
 import { HISTORY_WINDOW_DAYS, historySince } from './dashboard/history';
@@ -81,7 +81,7 @@ export async function fetchDashboardData(client: SupabaseClient): Promise<Dashbo
   // daily collector cadence; with many more projects/domains (or a much faster cadence)
   // older-but-still-current keys could fall outside the window and disappear from the
   // dashboard — raise the limits if the fleet grows.
-  const [projects, allResources, metrics, periodRows, costs, healthChecks, healthCheckHistory, collectorRuns] = await Promise.all([
+  const [projects, allResources, metrics, periodRows, costs, healthChecks, healthCheckHistory, allCollectorRuns] = await Promise.all([
     selectRows<ProjectRow>(
       client
         .from('projects')
@@ -154,6 +154,7 @@ export async function fetchDashboardData(client: SupabaseClient): Promise<Dashbo
   ]);
 
   const resources = currentResources(allResources);
+  const collectorRuns = currentCollectorRuns(allCollectorRuns);
   const currentPeriod = currentMonthBounds();
   const lastMonthPeriod = lastMonthBounds();
   const latestCosts = latestCostRows(costs.filter((cost) => isPeriodRow(cost, currentPeriod)));

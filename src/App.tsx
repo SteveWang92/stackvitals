@@ -151,31 +151,33 @@ function DashboardContent({ data }: { data: DashboardData }) {
   );
 }
 
+async function loadData(): Promise<DashboardData> {
+  // Outside demo mode AuthGate renders the dashboard only once the client is configured.
+  return isDemoMode ? (await import('./data/demoDashboardData')).demoDashboardData : fetchDashboardData(supabase!);
+}
+
 function Dashboard() {
   // Null until the first load succeeds, so missing data never reads as zero apps or zero cost.
   const [data, setData] = useState<DashboardData | null>(null);
   const [loading, setLoading] = useState(true);
   const [dataError, setDataError] = useState('');
-  const loadDashboardData = useCallback(async () => {
-    setLoading(true);
-    setDataError('');
-
-    try {
-      // Outside demo mode AuthGate renders this component only once the client is configured.
-      setData(isDemoMode ? (await import('./data/demoDashboardData')).demoDashboardData : await fetchDashboardData(supabase!));
-    } catch (error: unknown) {
-      setDataError(error instanceof Error ? error.message : 'Dashboard data failed to load.');
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+  const loadDashboardData = useCallback(
+    () =>
+      loadData()
+        .then(setData, (error: unknown) => setDataError(error instanceof Error ? error.message : 'Dashboard data failed to load.'))
+        .finally(() => setLoading(false)),
+    [],
+  );
 
   useEffect(() => {
-    // Load-on-mount: loadDashboardData sets state before its first await. Satisfying the rule
-    // means restructuring this component's data loading, which is worth doing on its own.
-    // eslint-disable-next-line react-hooks/set-state-in-effect
     void loadDashboardData();
   }, [loadDashboardData]);
+
+  function refresh() {
+    setLoading(true);
+    setDataError('');
+    void loadDashboardData();
+  }
 
   return (
     <main className="app-shell">
@@ -197,7 +199,7 @@ function Dashboard() {
               <ArrowUpRight aria-hidden="true" size={16} />
             </a>
           )}
-          <button className="refresh-button" type="button" disabled={loading} onClick={() => void loadDashboardData()}>
+          <button className="refresh-button" type="button" disabled={loading} onClick={refresh}>
             <RefreshCw aria-hidden="true" size={16} />
             {loading && data ? 'Refreshing' : 'Refresh now'}
           </button>

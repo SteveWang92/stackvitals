@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { collectorErrors } from '../../../services/dashboard/collectorRuns';
+import { collectorErrors, collectorRunSummaries, currentCollectorRuns } from '../../../services/dashboard/collectorRuns';
 import type { CollectorRunRow } from '../../../services/dashboard/rows';
 
 function failedRun(day: string, projectSlug: string): CollectorRunRow {
@@ -13,6 +13,27 @@ function failedRun(day: string, projectSlug: string): CollectorRunRow {
     providers: { key: 'http', name: 'HTTP' },
   };
 }
+
+describe('currentCollectorRuns', () => {
+  it('leaves out an adapter that stopped running while others went on', () => {
+    const retired = { ...failedRun('2026-06-20', 'todo_app'), metadata: { adapterKey: 'retired' } };
+    const current = [failedRun('2026-06-30', 'todo_app'), failedRun('2026-06-20', 'todo_app')];
+
+    expect(currentCollectorRuns([...current, retired])).toEqual(current);
+    expect(currentCollectorRuns([retired])).toEqual([retired]);
+  });
+});
+
+describe('collectorRunSummaries', () => {
+  it('dates the last sync by the last run that brought data in', () => {
+    const [summary] = collectorRunSummaries([
+      { ...failedRun('2026-06-30', 'todo_app'), status: 'failed' },
+      { ...failedRun('2026-06-29', 'todo_app'), status: 'success' },
+    ]);
+
+    expect(summary).toMatchObject({ status: 'failed', lastSyncedAt: '2026-06-29T10:00:01.000Z' });
+  });
+});
 
 describe('collectorErrors', () => {
   it("does not show one project's error on another", () => {

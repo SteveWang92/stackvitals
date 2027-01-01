@@ -107,10 +107,10 @@ export function currentResources(resources: ResourceRow[]): ResourceRow[] {
   );
 }
 
-// GitHub Actions metrics have their own tab and would otherwise crowd out every other
-// provider in the eight-row snapshot list.
-function isRecentSnapshotMetric(row: MetricSnapshotRow): boolean {
-  return !row.metric_key.startsWith('github_actions_');
+// GitHub Actions and domain metrics have their own tabs and would otherwise crowd out every
+// other provider in the eight-row snapshot list. Cloudflare Pages has no tab, so it stays.
+function isRecentSnapshotMetric({ metric_key: key }: MetricSnapshotRow): boolean {
+  return !key.startsWith('github_actions_') && (!key.startsWith('cloudflare_') || key.startsWith('cloudflare_pages_'));
 }
 
 export function latestSnapshotRows(rows: MetricSnapshotRow[]): MetricSnapshotRow[] {

@@ -75,6 +75,7 @@ export function formatRelativeSync(value: string | null): string {
   // h23, not the locale default: every timestamp on the dashboard is a machine event, and a
   // 24-hour clock reads the same in every locale the browser might be set to.
   return new Intl.DateTimeFormat('en-AU', {
+    ...(parsed.getFullYear() === new Date().getFullYear() ? {} : { year: 'numeric' }),
     month: 'short',
     day: 'numeric',
     hour: '2-digit',

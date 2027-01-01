@@ -114,7 +114,6 @@ export function AppDetail({
                       {resource.provider.toUpperCase()} - {resource.type} - {resource.detail}
                     </span>
                   </div>
-                  <StatusPill status={resource.status} />
                 </div>
               ))}
             </div>

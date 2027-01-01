@@ -148,7 +148,6 @@ const acmeSite: ProjectStatus = {
       provider: 'amplify',
       type: 'amplify_app',
       name: 'acme-site',
-      status: 'healthy',
       detail: 'main branch, auto build enabled',
     },
     {
@@ -156,7 +155,6 @@ const acmeSite: ProjectStatus = {
       provider: 'supabase',
       type: 'supabase_project',
       name: 'acme-site-db',
-      status: 'healthy',
       detail: 'Free tier, ap-southeast-2',
     },
   ],
@@ -208,7 +206,6 @@ const todoApp: ProjectStatus = {
       provider: 'amplify',
       type: 'amplify_app',
       name: 'todo-app',
-      status: 'healthy',
       detail: 'main branch, auto build enabled',
     },
     {
@@ -216,7 +213,6 @@ const todoApp: ProjectStatus = {
       provider: 'supabase',
       type: 'supabase_project',
       name: 'todo-app-db',
-      status: 'healthy',
       detail: 'Free tier, ap-southeast-2',
     },
   ],
@@ -268,7 +264,6 @@ const recipeBox: ProjectStatus = {
       provider: 'amplify',
       type: 'amplify_app',
       name: 'recipe-box',
-      status: 'healthy',
       detail: 'main branch, auto build enabled',
     },
     {
@@ -276,7 +271,6 @@ const recipeBox: ProjectStatus = {
       provider: 'supabase',
       type: 'supabase_project',
       name: 'recipe-box-db',
-      status: 'healthy',
       detail: 'Free tier, ap-southeast-2',
     },
   ],
@@ -335,7 +329,6 @@ const statusHub: ProjectStatus = {
       provider: 'amplify',
       type: 'amplify_app',
       name: 'status-hub',
-      status: 'healthy',
       detail: 'main branch, auto build enabled',
     },
     {
@@ -343,7 +336,6 @@ const statusHub: ProjectStatus = {
       provider: 'supabase',
       type: 'supabase_project',
       name: 'status-hub-db',
-      status: 'healthy',
       detail: 'Free tier, ap-southeast-2',
     },
   ],

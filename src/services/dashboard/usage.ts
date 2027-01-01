@@ -1,5 +1,6 @@
 import type { GitHubActionsUsageRow, GitHubActionsUsageSummary, OpenAiUsageRow, OpenAiUsageSummary, StatusLevel } from '../../types';
 import { costTotal, currentMonthBounds, isPeriodRow, lastMonthBounds, latestCostRows, type CostPeriod } from './costs';
+import { isStaleSync } from '../../lib/status';
 import { latestBy, metadataText, providerKey, type CostSnapshotRow, type MetricSnapshotRow, type ProjectRow } from './rows';
 
 function latestMetricsByKey(metrics: MetricSnapshotRow[]): Map<string, MetricSnapshotRow> {
@@ -94,11 +95,7 @@ function statusPriority(status: StatusLevel): number {
   return 0;
 }
 
-function latestRunDescription(metric: MetricSnapshotRow | undefined): string {
-  if (!metric) {
-    return 'No recent run';
-  }
-
+function latestRunDescription(metric: MetricSnapshotRow): string {
   const workflowName = metadataText(metric.metadata, ['workflowName']) ?? 'Workflow';
   const conclusion = metadataText(metric.metadata, ['conclusion', 'status']) ?? 'unknown';
   const branch = metadataText(metric.metadata, ['branch']) ?? 'unknown branch';
@@ -108,9 +105,12 @@ function latestRunDescription(metric: MetricSnapshotRow | undefined): string {
 
 export function githubActionsUsageSummary(metrics: MetricSnapshotRow[], projects: ProjectRow[]): GitHubActionsUsageSummary {
   const projectById = new Map(projects.map((project) => [project.id, project]));
+  const githubMetrics = metrics.filter((row) => providerKey(row) === 'github' && row.project_id);
+  const newestReading = (rows: MetricSnapshotRow[]) => latestBy(rows, (row) => row.collected_at)?.collected_at ?? null;
+  const newest = newestReading(githubMetrics);
   const grouped = new Map<string, MetricSnapshotRow[]>();
 
-  for (const metric of metrics.filter((row) => providerKey(row) === 'github' && row.project_id)) {
+  for (const metric of githubMetrics) {
     const repository = metadataText(metric.metadata, ['repository']) ?? 'Unknown repository';
     const key = `${metric.project_id}:${repository}`;
     const rows = grouped.get(key) ?? [];
@@ -120,6 +120,8 @@ export function githubActionsUsageSummary(metrics: MetricSnapshotRow[], projects
   }
 
   const rows = Array.from(grouped.values())
+    // One run reads every repository, so one it left out is no longer configured.
+    .filter((group) => !isStaleSync(newestReading(group), new Date(newest!)))
     .flatMap<GitHubActionsUsageRow>((group) => {
       const latestByMetric = latestMetricsByKey(group);
       const firstMetric = group[0]!;
