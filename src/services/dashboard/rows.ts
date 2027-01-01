@@ -1,3 +1,4 @@
+import { isStaleSync } from '../../lib/status';
 import type { CollectorRunSummary, Period, ProjectSlug, ProviderKey, StatusLevel } from '../../types';
 
 /**
@@ -125,6 +126,25 @@ export function providerKey(row: { providers: ProviderRow | ProviderRow[] | null
   const provider = Array.isArray(row.providers) ? row.providers[0] : row.providers;
 
   return provider?.key ?? null;
+}
+
+/**
+ * Leaves out the groups a full staleness window behind the newest row. What they describe was
+ * removed from the config or lost its credentials while the rest went on, and snapshots are
+ * append-only, so its last reading would otherwise stay on the dashboard until it is pruned.
+ */
+export function currentRows<T>(rows: T[], getGroup: (row: T) => string, getTime: (row: T) => string): T[] {
+  const newestByGroup = new Map<string, number>();
+
+  for (const row of rows) {
+    const group = getGroup(row);
+
+    newestByGroup.set(group, Math.max(newestByGroup.get(group) ?? 0, new Date(getTime(row)).getTime()));
+  }
+
+  const newest = new Date(Math.max(...newestByGroup.values()));
+
+  return rows.filter((row) => !isStaleSync(new Date(newestByGroup.get(getGroup(row))!).toISOString(), newest));
 }
 
 export function latestBy<T>(rows: T[], getTime: (row: T) => string | null | undefined): T | undefined {

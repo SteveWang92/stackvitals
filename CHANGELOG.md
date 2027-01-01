@@ -31,6 +31,8 @@ below as its notes.
 
 ### Fixed
 
+- Recent Snapshots drops a collection failure once the collector recovers.
+- A failed Cloudflare registrar lookup is reported and keeps the last known expiry date.
 - The landing page fits narrow phone screens without scrolling sideways.
 - `npm run db:up` restores local sign-in after `.env.local` was deleted.
 - `npm run db:up` applies new migrations to an existing local database.

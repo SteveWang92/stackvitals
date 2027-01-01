@@ -1,5 +1,5 @@
 import { isStaleSync } from '../../lib/status';
-import { metadataText, providerKey, stringMetadata, type MetricSnapshotRow, type ResourceRow } from './rows';
+import { currentRows, metadataText, providerKey, stringMetadata, type MetricSnapshotRow, type ResourceRow } from './rows';
 
 /**
  * "Recent snapshots" on a project's detail view: the newest reading per provider/subject,
@@ -29,49 +29,37 @@ export function metricSubjectKey(row: MetricSnapshotRow): string {
   return `${provider}:${service}`;
 }
 
-function snapshotMetricKey(row: MetricSnapshotRow): string {
-  return `${metricSubjectKey(row)}:${row.metric_key}`;
-}
-
 /**
  * Keeps the newest collection for each provider subject, including every metric emitted by
  * that collection. Adapters commonly give a subject's status and aggregate counts the same
- * timestamp, so reducing to one row would discard either health or useful detail.
- *
- * Subjects the collector has stopped reporting are dropped rather than carried forever.
- * Snapshots are append-only and pruned only at the retention horizon, so a resource removed
- * from the config while its last reading was a warning or a failure would otherwise pin its
- * project to that status for months. A subject counts as retired once it is a full staleness
- * window behind the newest reading this provider produced.
+ * timestamp, so reducing to one row would discard either health or useful detail, while keeping
+ * the newest row per metric would leave a failure-only metric standing after the recovery.
  */
-export function latestMetricRowsBySubject(rows: MetricSnapshotRow[]): MetricSnapshotRow[] {
-  const latest = new Map<string, { timestamp: number; collectedAt: string; rows: MetricSnapshotRow[] }>();
-  let newestTimestamp = Number.NEGATIVE_INFINITY;
+function newestCollections(rows: MetricSnapshotRow[]): MetricSnapshotRow[] {
+  const latest = new Map<string, { timestamp: number; rows: MetricSnapshotRow[] }>();
 
   for (const row of rows) {
     const key = metricSubjectKey(row);
     const timestamp = new Date(row.collected_at).getTime();
-
-    newestTimestamp = Math.max(newestTimestamp, timestamp);
-
     const existing = latest.get(key);
 
     if (!existing || timestamp > existing.timestamp) {
-      latest.set(key, { timestamp, collectedAt: row.collected_at, rows: [row] });
+      latest.set(key, { timestamp, rows: [row] });
     } else if (timestamp === existing.timestamp) {
       existing.rows.push(row);
     }
   }
 
-  if (newestTimestamp === Number.NEGATIVE_INFINITY) {
-    return [];
-  }
+  return Array.from(latest.values()).flatMap((entry) => entry.rows);
+}
 
-  const newest = new Date(newestTimestamp);
-
-  return Array.from(latest.values())
-    .filter((entry) => !isStaleSync(entry.collectedAt, newest))
-    .flatMap((entry) => entry.rows);
+/**
+ * The newest collection of each subject still reported. One the collector has stopped reporting
+ * is dropped rather than carried until pruning, or a resource whose last reading was a failure
+ * would pin its project to that status.
+ */
+export function latestMetricRowsBySubject(rows: MetricSnapshotRow[]): MetricSnapshotRow[] {
+  return newestCollections(currentRows(rows, metricSubjectKey, (metric) => metric.collected_at));
 }
 
 /**
@@ -114,18 +102,9 @@ function isRecentSnapshotMetric({ metric_key: key }: MetricSnapshotRow): boolean
 }
 
 export function latestSnapshotRows(rows: MetricSnapshotRow[]): MetricSnapshotRow[] {
-  const latest = new Map<string, MetricSnapshotRow>();
-
-  for (const row of rows.filter(isRecentSnapshotMetric)) {
-    const key = snapshotMetricKey(row);
-    const existing = latest.get(key);
-
-    if (!existing || new Date(row.collected_at).getTime() > new Date(existing.collected_at).getTime()) {
-      latest.set(key, row);
-    }
-  }
-
-  return Array.from(latest.values()).sort((a, b) => new Date(b.collected_at).getTime() - new Date(a.collected_at).getTime());
+  return newestCollections(rows.filter(isRecentSnapshotMetric)).sort(
+    (a, b) => new Date(b.collected_at).getTime() - new Date(a.collected_at).getTime(),
+  );
 }
 
 export function snapshotLabel(metricKey: string): string {

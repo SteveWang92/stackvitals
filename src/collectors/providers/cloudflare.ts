@@ -41,6 +41,8 @@ export interface CloudflareDomainInventory {
   zone: CloudflareZone;
   dnsRecords: CloudflareDnsRecord[];
   registrarDomain?: CloudflareRegistrarDomain | null;
+  /** Why the registrar could not be read, as opposed to having nothing on the domain. */
+  registrarError?: string;
 }
 
 export interface CloudflareClient {
@@ -164,29 +166,34 @@ function domainMetrics(target: CloudflareTarget, inventory: CloudflareDomainInve
       },
       collectedAt,
     ),
-    metric(
-      target,
-      'cloudflare_registrar_on_cloudflare',
-      isCloudflareRegistrar(registrar) ? 1 : 0,
-      registrar ? 'healthy' : 'unknown',
-      {
-        registrar,
-        source: inventory.registrarDomain ? 'registrar_api' : 'zone_metadata',
-      },
-      collectedAt,
-    ),
-    metric(
-      target,
-      'cloudflare_domain_expiration_days',
-      registrationDays ?? undefined,
-      expirationStatus(registrationDays),
-      {
-        expiresAt: inventory.registrarDomain?.expiresAt ?? null,
-        autoRenew: inventory.registrarDomain?.autoRenew ?? null,
-        locked: inventory.registrarDomain?.locked ?? null,
-      },
-      collectedAt,
-    ),
+    // Left out when the lookup failed, so the previous reading of the expiry stands.
+    ...(inventory.registrarError
+      ? []
+      : [
+          metric(
+            target,
+            'cloudflare_registrar_on_cloudflare',
+            isCloudflareRegistrar(registrar) ? 1 : 0,
+            registrar ? 'healthy' : 'unknown',
+            {
+              registrar,
+              source: inventory.registrarDomain ? 'registrar_api' : 'zone_metadata',
+            },
+            collectedAt,
+          ),
+          metric(
+            target,
+            'cloudflare_domain_expiration_days',
+            registrationDays ?? undefined,
+            expirationStatus(registrationDays),
+            {
+              expiresAt: inventory.registrarDomain?.expiresAt ?? null,
+              autoRenew: inventory.registrarDomain?.autoRenew ?? null,
+              locked: inventory.registrarDomain?.locked ?? null,
+            },
+            collectedAt,
+          ),
+        ]),
   ];
 }
 
@@ -248,6 +255,13 @@ export async function collectCloudflareDomains(targets: CloudflareTarget[], opti
 
         resources.push(...domainResources(target, inventory));
         metrics.push(...domainMetrics(target, inventory, collectedAt));
+
+        if (inventory.registrarError) {
+          errors.push({
+            projectSlug: target.projectSlug,
+            message: `${target.domain} registrar lookup failed: ${inventory.registrarError}`,
+          });
+        }
       } catch (error) {
         const message = getErrorMessage(error, 'Cloudflare collection failed');
 
@@ -268,7 +282,7 @@ export async function collectCloudflareDomains(targets: CloudflareTarget[], opti
     summary:
       targets.length === 0
         ? 'No Cloudflare domains configured.'
-        : `${targets.length - errors.length}/${targets.length} Cloudflare domains collected.`,
+        : `${resources.filter((resource) => resource.resourceType === 'zone').length}/${targets.length} Cloudflare domains collected.`,
     resources,
     metrics,
     costs: [],

@@ -95,9 +95,8 @@ export interface GitHubActionsUsageRow {
   recentFailures: number | null;
   scheduledRuns: number | null;
   scheduledFailures: number | null;
-  durationSeconds: number | null;
   runtimeMinutes: number | null;
-  lastSync: string | null;
+  lastSync: string;
   status: StatusLevel;
 }
 

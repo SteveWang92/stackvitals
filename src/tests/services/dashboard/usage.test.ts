@@ -69,6 +69,24 @@ describe('githubActionsUsageSummary', () => {
     expect(usage.rows.map((row) => row.repository)).toEqual(['owner/app']);
   });
 
+  it('counts a repository whose recent runs are all off the default branch', () => {
+    const metadata = { repository: 'owner/app' };
+    const usage = githubActionsUsageSummary(
+      [
+        {
+          ...metric('github', 'github_actions_latest_run_status', 0, '2026-07-01T10:00:00.000Z', metadata),
+          metric_value: null,
+          status: 'unknown',
+        },
+        metric('github', 'github_actions_recent_run_count', 40, '2026-07-01T10:00:00.000Z', metadata),
+      ],
+      [],
+    );
+
+    expect(usage.recentRuns).toBe(40);
+    expect(usage.rows[0].latestRun).toBe('No recent run on the default branch');
+  });
+
   it('dates the figures by their own collection, not by a later failed one', () => {
     const usage = githubActionsUsageSummary(
       [

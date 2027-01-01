@@ -94,8 +94,8 @@ export function OpenAiUsagePanel({
             </tr>
           </thead>
           <tbody>
-            {usage.rows.map((row) => (
-              <tr key={`${row.apiKeyLabel}-${row.model}`}>
+            {usage.rows.map((row, index) => (
+              <tr key={`${row.apiKeyLabel}-${row.model}-${index}`}>
                 <td>{row.apiKeyLabel}</td>
                 <td>{row.model}</td>
                 <td>{formatCount(row.inputTokens)}</td>

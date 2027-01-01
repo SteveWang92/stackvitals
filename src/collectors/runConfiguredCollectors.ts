@@ -110,7 +110,7 @@ if (hasAwsCredentials()) {
   // read-only actions listed in docs/SELF_HOSTING.md.
   const awsBackendTargets = config.projects.filter(hasAwsAppBackend).map((project) => ({
     projectSlug: project.slug,
-    region: project.resources!.awsBackendRegion || region,
+    region: project.resources!.awsBackendRegion ?? region,
     cognitoUserPoolId: project.resources!.cognitoUserPoolId,
     dynamoDbTables: project.resources!.dynamoDbTables ?? [],
     lightsailInstances: project.resources!.lightsailInstances ?? [],

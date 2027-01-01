@@ -1,3 +1,4 @@
+import { getErrorMessage } from '../errorMessage';
 import type { CloudflareClient, CloudflareDnsRecord, CloudflareRegistrarDomain, CloudflareZone } from '../providers/cloudflare';
 import type { CloudflarePagesClient, CloudflarePagesDeployment } from '../providers/cloudflarePages';
 
@@ -126,6 +127,20 @@ function normalizeRegistrarDomain(domain: CloudflareRegistrarDomainResponse): Cl
   };
 }
 
+class CloudflareApiError extends Error {
+  constructor(
+    readonly status: number,
+    detail: string,
+  ) {
+    super(`Cloudflare API request failed with ${status}${detail}`);
+  }
+}
+
+/** A token without registrar access, or a domain registered elsewhere, still has a zone to report. */
+function hasNoRegistrarData(error: unknown): boolean {
+  return error instanceof CloudflareApiError && error.status >= 400 && error.status < 500 && error.status !== 429;
+}
+
 function createApiRequest(apiToken: string) {
   return async function request<T>(path: string): Promise<T> {
     const response = await fetch(`https://api.cloudflare.com/client/v4${path}`, {
@@ -137,7 +152,7 @@ function createApiRequest(apiToken: string) {
     const body = (await response.json()) as CloudflareEnvelope<T>;
 
     if (!response.ok || body.success === false || body.result === undefined) {
-      throw new Error(`Cloudflare API request failed with ${response.status}${errorDetail(body.errors)}`);
+      throw new CloudflareApiError(response.status, errorDetail(body.errors));
     }
 
     return body.result;
@@ -161,18 +176,24 @@ export function createLiveCloudflareClient(apiToken: string, accountId?: string)
       const dnsRecords = (await request<CloudflareDnsRecordResponse[]>(`/zones/${encodeURIComponent(zone.id)}/dns_records?per_page=5000`))
         .map(normalizeRecord)
         .filter((record): record is CloudflareDnsRecord => Boolean(record));
-      const registrarDomain = accountId
-        ? // Best-effort: a token without registrar access, or a domain registered elsewhere, still has a zone to report.
+
+      if (!accountId) {
+        return { zone, dnsRecords };
+      }
+
+      try {
+        const registrarDomain = normalizeRegistrarDomain(
           await request<CloudflareRegistrarDomainResponse>(
             `/accounts/${encodeURIComponent(accountId)}/registrar/domains/${encodeURIComponent(domain)}`,
-          ).then(normalizeRegistrarDomain, () => null)
-        : null;
+          ),
+        );
 
-      return {
-        zone,
-        dnsRecords,
-        registrarDomain,
-      };
+        return { zone, dnsRecords, registrarDomain };
+      } catch (error) {
+        return hasNoRegistrarData(error)
+          ? { zone, dnsRecords }
+          : { zone, dnsRecords, registrarError: getErrorMessage(error, 'Cloudflare registrar lookup failed') };
+      }
     },
   };
 }

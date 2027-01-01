@@ -51,10 +51,10 @@ describe('resolveEnvPlaceholders', () => {
     expect(resolved.note).toBe('costs $5, key ${NOT_A_VAR}');
   });
 
-  it('resolves empty-string variables instead of failing', () => {
-    const resolved = resolveEnvPlaceholders({ supabaseUrl: '${MY_APP_SUPABASE_URL}' }, { MY_APP_SUPABASE_URL: '' });
+  it('leaves out a field whose variable is blank instead of failing', () => {
+    const resolved = resolveEnvPlaceholders({ slug: 'app', healthCheckUrl: '${APP_HEALTH_URL}' }, { APP_HEALTH_URL: '' });
 
-    expect(resolved.supabaseUrl).toBe('');
+    expect(resolved).toEqual({ slug: 'app' });
   });
 
   it('fails fast naming the missing variable and the config path', () => {

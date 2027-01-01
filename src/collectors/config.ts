@@ -163,7 +163,8 @@ function resolveString(value: string, env: Record<string, string | undefined>, p
  * Resolves `${ENV_VAR}` placeholders in every string value of a parsed collector config.
  * `$$` escapes a literal `$`. Throws when a referenced variable is not set, naming the
  * variable and the config path so misconfigured secrets fail loudly instead of silently
- * skipping a collector.
+ * skipping a collector. A field that resolves to a blank string is left out, as if it had not
+ * been written: an unset CI secret arrives as an empty variable.
  */
 export function resolveEnvPlaceholders<T>(value: T, env: Record<string, string | undefined>, path = 'config'): T {
   if (typeof value === 'string') {
@@ -175,7 +176,11 @@ export function resolveEnvPlaceholders<T>(value: T, env: Record<string, string |
   }
 
   if (value && typeof value === 'object') {
-    return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, resolveEnvPlaceholders(item, env, `${path}.${key}`)])) as T;
+    return Object.fromEntries(
+      Object.entries(value)
+        .map(([key, item]) => [key, resolveEnvPlaceholders(item, env, `${path}.${key}`)])
+        .filter(([, item]) => item !== ''),
+    ) as T;
   }
 
   return value;
@@ -266,7 +271,7 @@ export async function readCollectorConfig(
   const inventory = configuredProjectInventory(parsed).map((project, index) => {
     const { slug, name, publicUrl } = config.projects[index];
 
-    return { ...project, slug, name, publicUrl: publicUrl || null };
+    return { ...project, slug, name, publicUrl: publicUrl ?? null };
   });
 
   return { config, inventory };

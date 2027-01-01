@@ -73,7 +73,7 @@ description: 所有支持的采集器适配器的完整参考——采集内容�
 
 状态取每个工作流在默认分支上最近一次的结果：只要有一个工作流失败，就显示为需要关注，直到同一个工作流成功，或该运行超出统计窗口。已取消的运行会被忽略。
 
-将 `resources.githubRepository` 设置为 `owner/repo`。如需把某个工作流作为项目的部署状态，请将 `resources.githubDeployWorkflow` 设置为该工作流的文件名，例如 `deploy-site.yml`。只统计它在仓库默认分支上的运行，也可以用 `resources.githubDeployBranch` 指定其他分支；如果该工作流从不在默认分支上运行（例如由 tag 触发），则使用最近一次非 pull request 的运行。将 `resources.githubActionsEnabled` 设置为 `false` 可停止采集已映射仓库的 GitHub 数据。
+将 `resources.githubRepository` 设置为 `owner/repo`。如需把某个工作流作为项目的部署状态，请将 `resources.githubDeployWorkflow` 设置为该工作流的文件名，例如 `deploy-site.yml`。只统计它在仓库默认分支上的运行，也可以用 `resources.githubDeployBranch` 指定其他分支；如果未指定分支，且该工作流在统计窗口内没有默认分支上的运行（例如由 tag 触发），则使用最近一次非 pull request 的运行。将 `resources.githubActionsEnabled` 设置为 `false` 可停止采集已映射仓库的 GitHub 数据。
 
 ### Cloudflare Pages
 

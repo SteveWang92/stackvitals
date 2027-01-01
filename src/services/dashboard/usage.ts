@@ -1,7 +1,6 @@
 import type { GitHubActionsUsageRow, GitHubActionsUsageSummary, OpenAiUsageRow, OpenAiUsageSummary, StatusLevel } from '../../types';
 import { costTotal, currentMonthBounds, isPeriodRow, lastMonthBounds, latestCostRows, type CostPeriod } from './costs';
-import { isStaleSync } from '../../lib/status';
-import { latestBy, metadataText, providerKey, type CostSnapshotRow, type MetricSnapshotRow, type ProjectRow } from './rows';
+import { currentRows, latestBy, metadataText, providerKey, type CostSnapshotRow, type MetricSnapshotRow, type ProjectRow } from './rows';
 
 function latestMetricsByKey(metrics: MetricSnapshotRow[]): Map<string, MetricSnapshotRow> {
   const latest = new Map<string, MetricSnapshotRow>();
@@ -105,14 +104,17 @@ function latestRunDescription(metric: MetricSnapshotRow): string {
 
 export function githubActionsUsageSummary(metrics: MetricSnapshotRow[], projects: ProjectRow[]): GitHubActionsUsageSummary {
   const projectById = new Map(projects.map((project) => [project.id, project]));
-  const githubMetrics = metrics.filter((row) => providerKey(row) === 'github' && row.project_id);
-  const newestReading = (rows: MetricSnapshotRow[]) => latestBy(rows, (row) => row.collected_at)?.collected_at ?? null;
-  const newest = newestReading(githubMetrics);
+  const repositoryKey = (row: MetricSnapshotRow) =>
+    `${row.project_id}:${metadataText(row.metadata, ['repository']) ?? 'Unknown repository'}`;
+  const githubMetrics = currentRows(
+    metrics.filter((row) => providerKey(row) === 'github' && row.project_id),
+    repositoryKey,
+    (row) => row.collected_at,
+  );
   const grouped = new Map<string, MetricSnapshotRow[]>();
 
   for (const metric of githubMetrics) {
-    const repository = metadataText(metric.metadata, ['repository']) ?? 'Unknown repository';
-    const key = `${metric.project_id}:${repository}`;
+    const key = repositoryKey(metric);
     const rows = grouped.get(key) ?? [];
 
     rows.push(metric);
@@ -120,8 +122,6 @@ export function githubActionsUsageSummary(metrics: MetricSnapshotRow[], projects
   }
 
   const rows = Array.from(grouped.values())
-    // One run reads every repository, so one it left out is no longer configured.
-    .filter((group) => !isStaleSync(newestReading(group), new Date(newest!)))
     .flatMap<GitHubActionsUsageRow>((group) => {
       const latestByMetric = latestMetricsByKey(group);
       const firstMetric = group[0]!;
@@ -129,8 +129,10 @@ export function githubActionsUsageSummary(metrics: MetricSnapshotRow[], projects
       const project = projectById.get(projectId);
       const durationSeconds = latestByMetric.get('github_actions_recent_duration_seconds')?.metric_value ?? null;
       const latestRunMetric = latestByMetric.get('github_actions_latest_run_status');
+      const recentRuns = latestByMetric.get('github_actions_recent_run_count')?.metric_value ?? null;
 
-      if (!latestRunMetric || latestRunMetric.metric_value === null) {
+      // Runs on other branches still count towards the figures.
+      if (!latestRunMetric || (latestRunMetric.metric_value === null && !recentRuns)) {
         return [];
       }
 
@@ -139,12 +141,11 @@ export function githubActionsUsageSummary(metrics: MetricSnapshotRow[], projects
           projectSlug: project?.slug ?? 'unknown',
           projectName: project?.name ?? 'Unknown project',
           repository: metadataText(firstMetric.metadata, ['repository']) ?? 'Unknown repository',
-          latestRun: latestRunDescription(latestRunMetric),
-          recentRuns: latestByMetric.get('github_actions_recent_run_count')?.metric_value ?? null,
+          latestRun: latestRunMetric.metric_value === null ? 'No recent run on the default branch' : latestRunDescription(latestRunMetric),
+          recentRuns,
           recentFailures: latestByMetric.get('github_actions_recent_failure_count')?.metric_value ?? null,
           scheduledRuns: latestByMetric.get('github_actions_scheduled_run_count')?.metric_value ?? null,
           scheduledFailures: latestByMetric.get('github_actions_scheduled_failure_count')?.metric_value ?? null,
-          durationSeconds,
           runtimeMinutes: durationSeconds === null ? null : durationSeconds / 60,
           // The run's own reading: a later failed collection writes a metric but refreshes none of these figures.
           lastSync: latestRunMetric.collected_at,
@@ -162,16 +163,11 @@ export function githubActionsUsageSummary(metrics: MetricSnapshotRow[], projects
       return (b.runtimeMinutes ?? 0) - (a.runtimeMinutes ?? 0);
     });
 
-  const lastSync = latestBy(
-    rows.map((row) => row.lastSync).filter((value): value is string => Boolean(value)),
-    (value) => value,
-  );
-
   return {
     runtimeMinutes: rows.reduce((total, row) => total + (row.runtimeMinutes ?? 0), 0),
     recentRuns: rows.reduce((total, row) => total + (row.recentRuns ?? 0), 0),
     recentFailures: rows.reduce((total, row) => total + (row.recentFailures ?? 0), 0),
-    lastSync: lastSync ?? null,
+    lastSync: latestBy(rows, (row) => row.lastSync)?.lastSync ?? null,
     rows,
   };
 }

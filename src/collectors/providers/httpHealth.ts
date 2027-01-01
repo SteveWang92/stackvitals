@@ -19,10 +19,10 @@ export interface HttpHealthOptions {
 
 export function httpHealthTargets(config: CollectorConfig): HttpHealthTarget[] {
   return config.projects
-    .filter((project) => project.resources?.healthCheckUrl || project.publicUrl)
+    .filter((project) => project.resources?.healthCheckUrl ?? project.publicUrl)
     .map((project) => ({
       projectSlug: project.slug,
-      url: project.resources?.healthCheckUrl || project.publicUrl!,
+      url: project.resources?.healthCheckUrl ?? project.publicUrl!,
       followRedirects: project.resources?.healthCheckFollowRedirects,
       sendBypassHeader: project.resources?.healthCheckBypassHeader,
     }));

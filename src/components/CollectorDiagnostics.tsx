@@ -60,14 +60,14 @@ export function CollectorDiagnostics({ collectorRuns, projects }: { collectorRun
             </tr>
           </thead>
           <tbody>
-            {collectorRuns.map((run) => {
+            {collectorRuns.map((run, index) => {
               const affectedProjectNames = run.affectedProjects
                 .map((slug) => projectNameBySlug.get(slug) ?? slug.replace(/_/g, ' '))
                 .join(', ');
               const message = run.errorMessage ?? run.summary ?? 'No run summary recorded.';
 
               return (
-                <tr key={`${run.provider}-${run.startedAt}`}>
+                <tr key={`${run.provider}-${run.startedAt}-${index}`}>
                   <td>{run.providerLabel}</td>
                   <td>
                     <div className="table-status-cell">

@@ -108,8 +108,8 @@ until that same workflow succeeds or leaves the lookback. Cancelled runs are ign
 Set `resources.githubRepository` to `owner/repo`. To use one workflow as the project's deploy
 status, set `resources.githubDeployWorkflow` to its workflow file name, such as
 `deploy-site.yml`. Its runs on the repository's default branch count, or on the branch named in
-`resources.githubDeployBranch`; a workflow that never runs there, such as one triggered by tags, uses
-its latest run outside pull requests. Set `resources.githubActionsEnabled` to `false` to disable GitHub collection
+`resources.githubDeployBranch`; without either in the lookback, as when tags trigger
+it, a workflow uses its latest run outside pull requests. Set `resources.githubActionsEnabled` to `false` to disable GitHub collection
 for a mapped repository.
 
 ### Cloudflare Pages

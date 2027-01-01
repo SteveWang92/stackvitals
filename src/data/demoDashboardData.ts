@@ -208,16 +208,16 @@ function demoWorkflow(
   projectSlug: string,
   projectName: string,
   latestRun: string,
-  counts: Pick<GitHubActionsUsageRow, 'recentRuns' | 'recentFailures' | 'scheduledRuns' | 'scheduledFailures' | 'status'> & {
-    durationSeconds: number;
-  },
+  counts: Pick<
+    GitHubActionsUsageRow,
+    'recentRuns' | 'recentFailures' | 'scheduledRuns' | 'scheduledFailures' | 'runtimeMinutes' | 'status'
+  >,
 ): GitHubActionsUsageRow {
   return {
     projectSlug,
     projectName,
     repository: `acme-labs/${projectSlug.replace('_', '-')}`,
     latestRun,
-    runtimeMinutes: counts.durationSeconds / 60,
     lastSync: hoursAgo(3),
     ...counts,
   };
@@ -517,7 +517,7 @@ export function demoDashboardData(): DashboardData {
       recentFailures: 3,
       scheduledRuns: 0,
       scheduledFailures: 0,
-      durationSeconds: 980,
+      runtimeMinutes: 980 / 60,
       status: 'warning',
     }),
     demoWorkflow('status_hub', 'Status Hub', 'Collect status: success on main', {
@@ -525,7 +525,7 @@ export function demoDashboardData(): DashboardData {
       recentFailures: 1,
       scheduledRuns: 14,
       scheduledFailures: 1,
-      durationSeconds: 1_710,
+      runtimeMinutes: 1_710 / 60,
       status: 'healthy',
     }),
     demoWorkflow('acme_site', 'Acme Site', 'CI: success on main', {
@@ -533,7 +533,7 @@ export function demoDashboardData(): DashboardData {
       recentFailures: 0,
       scheduledRuns: 0,
       scheduledFailures: 0,
-      durationSeconds: 1_240,
+      runtimeMinutes: 1_240 / 60,
       status: 'healthy',
     }),
     demoWorkflow('recipe_box', 'Recipe Box', 'CI: success on main', {
@@ -541,7 +541,7 @@ export function demoDashboardData(): DashboardData {
       recentFailures: 0,
       scheduledRuns: 0,
       scheduledFailures: 0,
-      durationSeconds: 610,
+      runtimeMinutes: 610 / 60,
       status: 'healthy',
     }),
   ];

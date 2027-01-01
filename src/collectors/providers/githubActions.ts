@@ -200,8 +200,9 @@ function isPullRequestRun(run: GitHubWorkflowRun): boolean {
 }
 
 /**
- * Recent runs of the deploy workflow that could have reached production. A workflow that never runs
- * on the default branch, such as one triggered by tags, falls back to its runs on any other.
+ * Recent runs of the deploy workflow that could have reached production. A workflow with no
+ * recent run on the default branch, such as one triggered by tags, falls back to its runs anywhere:
+ * an old manual start from that branch must not hide the releases since.
  */
 async function listDeployRuns(
   target: GitHubActionsTarget & { deployWorkflow: string },
@@ -209,10 +210,10 @@ async function listDeployRuns(
   options: GitHubActionsOptions,
 ): Promise<GitHubWorkflowRun[] | null> {
   const input = { owner: target.owner, repo: target.repo, workflow: target.deployWorkflow, limit: deployRunLimit };
-  const listed = await options.client.listWorkflowRunsForWorkflow({ ...input, branch: target.deployBranch || defaultBranch });
+  const listed = await options.client.listWorkflowRunsForWorkflow({ ...input, branch: target.deployBranch ?? defaultBranch });
   const onBranch = listed && listed.filter((run) => !isPullRequestRun(run));
 
-  if (onBranch?.length !== 0 || target.deployBranch) {
+  if (!onBranch || target.deployBranch || onBranch.some((run) => (run.runStartedAt ?? '') >= lookbackStart(options))) {
     return onBranch;
   }
 

@@ -787,7 +787,7 @@ function collectorRunRows(now) {
       finished_at: overrides.finishedAt === null ? null : new Date(new Date(startedAt).getTime() + durationMs).toISOString(),
       status: overrides.status ?? 'success',
       summary: overrides.summary ?? null,
-      error_message: overrides.errorMessage ?? null,
+      error_message: overrides.errors?.[0].message ?? null,
       metadata: { adapterKey, seed: DEMO_SEED_TAG, ...(overrides.errors ? { errors: overrides.errors } : {}) },
     };
   };
@@ -826,7 +826,7 @@ function collectorRunRows(now) {
         durationMs: 6_120,
         // Newest AWS run never finished: null duration, and an account-level error with no project
         // scope — the one error that is meant to appear on every project.
-        ...(today ? { status: 'failed', finishedAt: null, errorMessage: 'Cost Explorer request timed out after 60s.' } : {}),
+        ...(today ? { status: 'failed', finishedAt: null, errors: [{ message: 'Cost Explorer request timed out after 60s.' }] } : {}),
       }),
       run('openai', 'openai', dayOffset, { summary: 'Usage and cost roll-ups collected for 3 API keys.', durationMs: 2_492 }),
     );
@@ -842,7 +842,7 @@ function collectorRunRows(now) {
     // Two days ago this adapter failed, but it has succeeded since — the error must stay hidden.
     run('cloudflare', 'cloudflare', 2, {
       status: 'failed',
-      errorMessage: 'Cloudflare API returned 429 Too Many Requests.',
+      errors: [{ message: 'Cloudflare API returned 429 Too Many Requests.' }],
       durationMs: 1_020,
     }),
   );

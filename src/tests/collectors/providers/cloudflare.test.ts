@@ -232,6 +232,16 @@ describe('collectCloudflareDomains', () => {
     ]);
   });
 
+  it('leaves the last known expiry alone when the registrar cannot be read', async () => {
+    const result = await collectCloudflareDomains([{ projectSlug: 'acme_site', domain: 'example.org' }], {
+      client: createClient(inventory({ registrarDomain: undefined, registrarError: 'rate limited' })),
+    });
+
+    expect(result.summary).toBe('1/1 Cloudflare domains collected.');
+    expect(result.metrics.map((metric) => metric.metricKey)).not.toContain('cloudflare_domain_expiration_days');
+    expect(result.errors).toEqual([{ projectSlug: 'acme_site', message: 'example.org registrar lookup failed: rate limited' }]);
+  });
+
   it('skips cleanly when there are no configured domains', async () => {
     const result = await collectCloudflareDomains([], { client: createClient() });
 

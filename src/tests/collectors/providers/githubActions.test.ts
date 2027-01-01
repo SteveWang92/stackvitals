@@ -335,7 +335,7 @@ describe('collectGitHubActionsUsage', () => {
 
     const result = await collectGitHubActionsUsage(
       [{ projectSlug: 'docs_site', owner: 'example', repo: 'docs-site', deployWorkflow: 'deploy.yml' }],
-      { client },
+      { client, now: new Date('2026-06-30T10:00:00.000Z') },
     );
 
     expect(result.metrics).toContainEqual(expect.objectContaining({ metricKey: 'github_actions_latest_run_status', status: 'healthy' }));
@@ -344,12 +344,16 @@ describe('collectGitHubActionsUsage', () => {
   });
 
   it.each([
-    ['reads a deploy workflow that runs only on tags', undefined, 'healthy'],
+    ['reads a deploy workflow that runs on tags past an old manual run', undefined, 'healthy'],
     ['keeps to a configured deploy branch', 'release', 'unknown'],
   ])('%s', async (_name, deployBranch, status) => {
     const [, passed] = await createClient().listWorkflowRuns({ owner: 'example', repo: 'docs-site', since: '' });
     const client = createClient({
-      listWorkflowRunsForWorkflow: vi.fn(async ({ branch }) => (branch ? [] : [{ ...passed, branch: 'v1.2.0', event: 'push' }])),
+      listWorkflowRunsForWorkflow: vi.fn(async ({ branch }) => {
+        const manual = { ...passed, conclusion: 'failure', event: 'workflow_dispatch', runStartedAt: '2025-06-01T10:00:00.000Z' };
+
+        return branch === 'release' ? [] : branch ? [manual] : [{ ...passed, branch: 'v1.2.0', event: 'push' }, manual];
+      }),
     });
 
     const result = await collectGitHubActionsUsage(

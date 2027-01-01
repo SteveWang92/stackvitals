@@ -28,7 +28,10 @@ describe('createLiveCloudflareClient', () => {
     expect(inventory.registrarDomain?.registrar).toBe('Cloudflare, Inc.');
   });
 
-  it('reads the active zone, even when the registrar lookup is refused', async () => {
+  it.each([
+    [403, undefined],
+    [500, 'Cloudflare API request failed with 500: Authentication error'],
+  ])('reads the active zone when the registrar answers %i, and reports only an outage', async (registrarStatus, registrarError) => {
     const response = (status: number, body: unknown) => ({ ok: status === 200, status, json: async () => body }) as Response;
     vi.stubGlobal(
       'fetch',
@@ -44,12 +47,13 @@ describe('createLiveCloudflareClient', () => {
           }),
         )
         .mockResolvedValueOnce(response(200, { success: true, result: [] }))
-        .mockResolvedValueOnce(response(403, { success: false, errors: [{ message: 'Authentication error' }] })),
+        .mockResolvedValueOnce(response(registrarStatus, { success: false, errors: [{ message: 'Authentication error' }] })),
     );
 
     const inventory = await createLiveCloudflareClient('token', 'account-id').getDomainInventory('example.org');
 
-    expect(inventory).toMatchObject({ zone: { id: 'zone-id' }, registrarDomain: null });
+    expect(inventory.zone.id).toBe('zone-id');
+    expect(inventory.registrarError).toBe(registrarError);
   });
 });
 

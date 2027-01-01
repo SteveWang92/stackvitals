@@ -514,7 +514,6 @@ describe('fetchDashboardData', () => {
           recentFailures: 2,
           scheduledRuns: 3,
           scheduledFailures: 1,
-          durationSeconds: 540,
           runtimeMinutes: 9,
           lastSync: '2026-06-30T10:00:00.000Z',
           status: 'healthy',

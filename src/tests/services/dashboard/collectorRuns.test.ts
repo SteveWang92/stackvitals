@@ -26,12 +26,14 @@ describe('currentCollectorRuns', () => {
 
 describe('collectorRunSummaries', () => {
   it('dates the last sync by the last run that brought data in', () => {
-    const [summary] = collectorRunSummaries([
-      { ...failedRun('2026-06-30', 'todo_app'), status: 'failed' },
-      { ...failedRun('2026-06-29', 'todo_app'), status: 'success' },
-    ]);
+    const runs = (providers: CollectorRunRow['providers']): CollectorRunRow[] => [
+      { ...failedRun('2026-06-30', 'todo_app'), status: 'failed', providers },
+      { ...failedRun('2026-06-29', 'todo_app'), status: 'success', providers },
+    ];
 
-    expect(summary).toMatchObject({ status: 'failed', lastSyncedAt: '2026-06-29T10:00:01.000Z' });
+    expect(collectorRunSummaries(runs({ key: 'openai', name: 'OpenAI' }))[0].lastSyncedAt).toBe('2026-06-29T10:00:01.000Z');
+    // Every site being down is what that run found out.
+    expect(collectorRunSummaries(runs({ key: 'http', name: 'HTTP' }))[0].lastSyncedAt).toBe('2026-06-30T10:00:01.000Z');
   });
 });
 
