@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { HISTORY_WINDOW_DAYS, buildProjectHistory, fetchDashboardData } from '../../services/dashboardData';
 import { buildCostRows } from '../../lib/costRows';
+import { formatDomainExpiry } from '../../lib/format';
 import type { StatusLevel } from '../../types';
 
 type TableName = 'projects' | 'resources' | 'metric_snapshots' | 'cost_snapshots' | 'health_checks' | 'collector_runs' | 'metric_periods';
@@ -584,6 +585,9 @@ describe('fetchDashboardData', () => {
   });
 
   it('builds a domain summary from Cloudflare zone resources and metrics, and excludes them from the resource list', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-07-01T10:00:00.000Z'));
+
     const client = createClient({
       projects: [
         {
@@ -624,7 +628,7 @@ describe('fetchDashboardData', () => {
         {
           project_id: 'project-acme-site',
           metric_key: 'cloudflare_domain_expiration_days',
-          metric_value: 120,
+          metric_value: 121,
           status: 'healthy',
           metadata: { domain: 'example.com', expiresAt: '2026-10-29T00:00:00.000Z', autoRenew: true, locked: true },
           collected_at: '2026-06-30T10:00:00.000Z',
@@ -662,6 +666,7 @@ describe('fetchDashboardData', () => {
         status: 'healthy',
         registrar: 'Cloudflare',
         expiresAt: '2026-10-29T00:00:00.000Z',
+        // A day fewer than collected.
         expirationDays: 120,
         autoRenew: true,
         locked: true,
@@ -670,6 +675,48 @@ describe('fetchDashboardData', () => {
       }),
     ]);
     expect(data.projects[0].resources).toEqual([]);
+  });
+
+  it('warns as an expiry nears after the last reading, and survives an unreadable date', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-06-30T10:00:00.000Z'));
+
+    const providers = { key: 'cloudflare', name: 'Cloudflare' };
+    const collected = '2026-06-25T10:00:00.000Z';
+    const metric = (metricKey: string, domain: string, metadata: object) => ({
+      project_id: null,
+      metric_key: metricKey,
+      metric_value: 32,
+      status: 'healthy',
+      metadata: { domain, ...metadata },
+      collected_at: collected,
+      providers,
+    });
+    const domains = [
+      ['expiring.example', '2026-07-27T00:00:00.000Z'],
+      ['unreadable.example', 'soon'],
+    ];
+    const client = createClient({
+      resources: domains.map(([domain]) => ({
+        project_id: null,
+        resource_type: 'zone',
+        display_name: domain,
+        metadata: { status: 'active' },
+        last_seen_at: collected,
+        providers,
+      })),
+      metric_snapshots: domains.flatMap(([domain, expiresAt]) => [
+        metric('cloudflare_zone_active', domain, {}),
+        metric('cloudflare_domain_expiration_days', domain, { expiresAt }),
+      ]),
+    });
+
+    const data = await fetchDashboardData(client as never);
+
+    expect(data.domains.map((domain) => [domain.status, formatDomainExpiry(domain)])).toEqual([
+      ['warning', '27 July 2026 (27d)'],
+      ['healthy', 'Unknown'],
+    ]);
   });
 
   it('marks a domain failed when its newest Cloudflare collection failed', async () => {
@@ -725,6 +772,9 @@ describe('fetchDashboardData', () => {
           '2026-06-20T10:00:00.000Z',
         ),
         resource('zone', 'retired.example', { status: 'active' }, '2026-06-20T10:00:00.000Z'),
+        // Every record of this zone was removed.
+        resource('zone', 'emptied.example', { status: 'active' }, '2026-06-30T10:00:00.000Z'),
+        resource('dns_record', 'A emptied.example', { domain: 'emptied.example', type: 'A' }, '2026-06-20T10:00:00.000Z'),
       ],
       metric_snapshots: [],
       cost_snapshots: [],
@@ -735,6 +785,7 @@ describe('fetchDashboardData', () => {
     const data = await fetchDashboardData(client as never);
 
     expect(data.domains.map((domain) => [domain.domain, domain.dnsRecords.map((record) => record.name)])).toEqual([
+      ['emptied.example', []],
       ['example.com', ['example.com']],
       ['retired.example', []],
     ]);

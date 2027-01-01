@@ -11,7 +11,8 @@ export function AttentionPanel({
 }: {
   items: AttentionItem[];
   staleCount: number;
-  onSelect: (slug: ProjectSlug) => void;
+  /** Null for a domain that belongs to no project. */
+  onSelect: (slug: ProjectSlug | null) => void;
 }) {
   // A silent collector is the one failure mode nothing else on the page reports, so the panel
   // still appears when the only thing wrong is that providers have gone quiet.
@@ -32,12 +33,12 @@ export function AttentionPanel({
             <button
               className="compact-row attention-row"
               type="button"
-              key={`${item.projectSlug}-${item.provider}-${item.label}`}
+              key={`${item.name}-${item.provider}-${item.label}`}
               onClick={() => onSelect(item.projectSlug)}
             >
               <div>
                 <strong>
-                  {item.projectName} - {item.label}
+                  {item.name} - {item.label}
                 </strong>
                 <span>{item.detail}</span>
               </div>

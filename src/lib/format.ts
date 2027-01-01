@@ -70,7 +70,7 @@ export function formatMinutes(value: number | null): string {
 }
 
 export function formatDomainExpiry(domain: DomainSummary): string {
-  if (!domain.expiresAt) {
+  if (!domain.expiresAt || domain.expirationDays === null) {
     return 'Unknown';
   }
 
@@ -78,7 +78,7 @@ export function formatDomainExpiry(domain: DomainSummary): string {
     new Date(domain.expiresAt),
   );
 
-  return domain.expirationDays === null ? date : `${date} (${domain.expirationDays}d)`;
+  return `${date} (${domain.expirationDays}d)`;
 }
 
 export function formatDnsBreakdown(domain: DomainSummary): string {

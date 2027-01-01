@@ -39,7 +39,7 @@ function DashboardContent({ data }: { data: DashboardData }) {
   const { projects } = data;
   const selectedProject = projects.find((project) => project.slug === selectedSlug) ?? projects[0] ?? null;
   const healthyProjects = projects.filter((project) => getOverallStatus([project.deployStatus, project.uptimeStatus]) === 'healthy').length;
-  const attentionItems = buildAttentionItems(projects);
+  const attentionItems = buildAttentionItems(projects, data.domains);
   const costRows = buildCostRows(data.costs);
   const monthToDateCost = data.costs.length === 0 ? null : costRows.reduce((total, row) => total + row.amountUsd, 0);
 
@@ -66,7 +66,11 @@ function DashboardContent({ data }: { data: DashboardData }) {
         monthToDateCost={monthToDateCost}
       />
 
-      <AttentionPanel items={attentionItems} staleCount={countStaleProviders(projects)} onSelect={showDetail} />
+      <AttentionPanel
+        items={attentionItems}
+        staleCount={countStaleProviders(projects, data.domains)}
+        onSelect={(slug) => (slug === null ? setActiveTab('domains') : showDetail(slug))}
+      />
 
       <section className="project-grid" aria-label="Projects">
         {projects.length === 0 ? (

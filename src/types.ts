@@ -182,6 +182,10 @@ export interface DomainDnsRecord {
 
 export interface DomainSummary {
   domain: string;
+  /** False for a domain no single project owns, whose status shows on no project. */
+  allocated: boolean;
+  /** The newest collection failed, so the other fields are from an earlier one. */
+  collectionFailed: boolean;
   status: StatusLevel;
   zoneStatus: string;
   registrar: string | null;

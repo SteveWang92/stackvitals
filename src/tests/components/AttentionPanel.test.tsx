@@ -10,7 +10,7 @@ afterEach(cleanup);
 function item(overrides: Partial<AttentionItem> = {}): AttentionItem {
   return {
     projectSlug: 'todo_app',
-    projectName: 'Todo App',
+    name: 'Todo App',
     provider: 'http',
     label: 'Public URL',
     status: 'failed',

@@ -1,8 +1,9 @@
 import { Globe } from 'lucide-react';
 import { formatDnsBreakdown, formatDomainExpiry } from '../lib/format';
-import { formatRelativeSync } from '../lib/status';
+import { formatRelativeSync, freshnessOf } from '../lib/status';
 import type { DomainSummary } from '../types';
 import { EmptyState } from './EmptyState';
+import { StaleBadge } from './StaleBadge';
 import { StatusPill } from './StatusPill';
 
 function DomainBlock({ domain }: { domain: DomainSummary }) {
@@ -10,7 +11,10 @@ function DomainBlock({ domain }: { domain: DomainSummary }) {
     <div className="domain-block">
       <div className="domain-summary-heading">
         <h3>{domain.domain}</h3>
-        <StatusPill status={domain.status} />
+        <div className="row-status">
+          <StaleBadge freshness={freshnessOf(domain.lastSync)} lastSync={domain.lastSync} />
+          <StatusPill status={domain.status} />
+        </div>
       </div>
       <dl className="domain-summary-grid">
         <div>

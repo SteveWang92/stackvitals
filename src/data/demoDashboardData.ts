@@ -361,6 +361,8 @@ export const demoDashboardData: DashboardData = {
   domains: [
     {
       domain: 'example.dev',
+      allocated: false,
+      collectionFailed: false,
       status: 'healthy',
       zoneStatus: 'active',
       registrar: 'Cloudflare',
@@ -388,6 +390,8 @@ export const demoDashboardData: DashboardData = {
     },
     {
       domain: 'example-labs.com',
+      allocated: false,
+      collectionFailed: false,
       status: 'warning',
       zoneStatus: 'active',
       registrar: 'GoDaddy',

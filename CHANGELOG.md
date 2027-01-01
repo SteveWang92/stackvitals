@@ -11,6 +11,8 @@ below as its notes.
 
 ### Added
 
+- The Domains tab marks domains whose data is out of date.
+- Shared domains with a problem appear under Needs Attention.
 - `resources.githubDeployBranch` names the production branch of a GitHub Actions deploy workflow.
 
 ### Changed
@@ -26,6 +28,9 @@ below as its notes.
 
 ### Fixed
 
+- DNS records disappear from the Domains tab when a zone's last record is removed.
+- An unreadable domain expiry date shows as Unknown instead of breaking the Domains tab.
+- Days until a domain expires count from today, even when its last reading is older.
 - The Spend chart's axis shows exact labels when spend is a few cents.
 - A cost line stays listed when its newest amount cannot be read.
 - A month without cost data shows as Unknown instead of $0.00.

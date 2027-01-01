@@ -1,3 +1,4 @@
+import { expirationDays, expirationStatus } from '../../lib/domainExpiry';
 import { getOverallStatus } from '../../lib/status';
 import type { DomainSummary } from '../../types';
 import { booleanMetadata, latestBy, providerKey, stringMetadata, type MetricSnapshotRow, type ResourceRow } from './rows';
@@ -51,6 +52,9 @@ export function buildDomainSummaries(resources: ResourceRow[], metrics: MetricSn
       const zoneStatus = stringMetadata(resource.metadata, 'status') ?? 'unknown';
       const zoneActiveMetric = domainMetric(metrics, domain, 'cloudflare_zone_active');
       const expirationMetric = domainMetric(metrics, domain, 'cloudflare_domain_expiration_days');
+      const expiresAt = stringMetadata(expirationMetric?.metadata, 'expiresAt');
+      // Counted from today, since the collected number ages with its reading.
+      const daysLeft = expirationDays(expiresAt);
       const registrarMetric = domainMetric(metrics, domain, 'cloudflare_registrar_on_cloudflare');
       const dnsCountMetric = domainMetric(metrics, domain, 'cloudflare_dns_record_count');
       const proxiedMetric = domainMetric(metrics, domain, 'cloudflare_proxied_record_count');
@@ -59,7 +63,7 @@ export function buildDomainSummaries(resources: ResourceRow[], metrics: MetricSn
       const wwwMetric = domainMetric(metrics, domain, 'cloudflare_www_record_present');
       // Written only when a collection fails, which leaves the other metrics at their previous reading.
       const failedMetric = domainMetric(metrics, domain, 'cloudflare_domain_inventory_available');
-      const collectionFailed = failedMetric && failedMetric.collected_at > (zoneActiveMetric?.collected_at ?? '');
+      const collectionFailed = failedMetric !== undefined && failedMetric.collected_at > (zoneActiveMetric?.collected_at ?? '');
       const lastSync =
         latestBy(
           [zoneActiveMetric, expirationMetric, registrarMetric, dnsCountMetric].filter((metric): metric is MetricSnapshotRow =>
@@ -70,13 +74,13 @@ export function buildDomainSummaries(resources: ResourceRow[], metrics: MetricSn
 
       return {
         domain,
-        status: collectionFailed
-          ? 'failed'
-          : getOverallStatus([zoneActiveMetric?.status ?? 'unknown', expirationMetric?.status ?? 'unknown']),
+        allocated: resource.project_id !== null,
+        collectionFailed,
+        status: collectionFailed ? 'failed' : getOverallStatus([zoneActiveMetric?.status ?? 'unknown', expirationStatus(daysLeft)]),
         zoneStatus,
         registrar: stringMetadata(registrarMetric?.metadata, 'registrar'),
-        expiresAt: stringMetadata(expirationMetric?.metadata, 'expiresAt'),
-        expirationDays: expirationMetric?.metric_value ?? null,
+        expiresAt,
+        expirationDays: daysLeft,
         autoRenew: booleanMetadata(expirationMetric?.metadata, 'autoRenew'),
         locked: booleanMetadata(expirationMetric?.metadata, 'locked'),
         dnsRecordCount: dnsCountMetric?.metric_value ?? null,
