@@ -29,17 +29,17 @@ import { Aside, Steps } from '@astrojs/starlight/components';
 npm run db:up
 ```
 
-这一条命令会在 Docker Desktop 未运行时启动它，拉起本地 Supabase 环境（应用所有迁移和种子数据），
+这一条命令会在 Docker Desktop 未运行时启动它，拉起本地 Supabase 环境（应用新的迁移，首次启动时写入种子数据），
 创建登录用户及其允许列表行，并把本地 URL 和密钥写入被 git 忽略的 `.env.local`。配套命令：
 
 - `npm run db:down`——停止本地环境；数据保留在 Docker 卷中。
-- `npm run db:reset`——清空数据库，重新应用迁移和种子数据，重新创建登录用户。新增迁移后使用。
+- `npm run db:reset`——清空数据库，重新应用迁移和种子数据，重新创建登录用户。
 - `npm run dev:local`——先 `db:up`，再启动 Vite 开发服务器。
 - `npm run db:up:demo`——在 `db:up` 基础上写入虚构的演示数据，这样本地开发面对的是一个完整的仪表盘
   而不是空白页面。另有 `db:reset:demo` 和 `db:demo`。
 
-登录密码在首次创建用户时生成，保存为 `.env.local` 中的 `LOCAL_DEV_PASSWORD`。想固定使用自己的密码，
-可在 `.env` 中设置 `LOCAL_DEV_PASSWORD`（以及可选的 `LOCAL_DEV_EMAIL`）。
+未设置登录密码时会自动生成，保存为 `.env.local` 中的 `LOCAL_DEV_PASSWORD`。想固定使用自己的密码，
+可在 `.env` 中设置 `LOCAL_DEV_PASSWORD`（以及可选的 `LOCAL_DEV_EMAIL`），下次运行 `npm run db:up` 时会应用到已有用户。
 
 ## 1. 创建 Supabase 项目
 

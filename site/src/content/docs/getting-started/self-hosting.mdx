@@ -34,19 +34,19 @@ npm run db:up
 ```
 
 That one command starts Docker Desktop if it isn't running, boots the local Supabase stack
-(applying every migration and seed), creates the login user and its allowlist row, and writes the
+(applying new migrations, and the seeds on first start), creates the login user and its allowlist row, and writes the
 local URL and keys to a git-ignored `.env.local`. Companion commands:
 
 - `npm run db:down` — stop the local stack; your data stays in its Docker volume.
 - `npm run db:reset` — wipe the database, re-apply migrations and seeds, re-provision the login
-  user. Use it after adding a migration.
+  user.
 - `npm run dev:local` — `db:up` followed by the Vite dev server.
 - `npm run db:up:demo` — `db:up` plus fictional demo rows, so you develop against a full dashboard
   instead of an empty one. Also `db:reset:demo` and `db:demo`.
 
-The login password is generated on first provision and stored as `LOCAL_DEV_PASSWORD` in
+The login password is generated when none is set and stored as `LOCAL_DEV_PASSWORD` in
 `.env.local`. Set `LOCAL_DEV_PASSWORD` (and optionally `LOCAL_DEV_EMAIL`) in `.env` to pin your
-own.
+own; the next `npm run db:up` applies it to the existing user.
 
 ## 1. Create your Supabase project
 

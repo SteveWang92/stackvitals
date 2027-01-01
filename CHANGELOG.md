@@ -31,6 +31,8 @@ below as its notes.
 
 ### Fixed
 
+- `npm run db:up` restores local sign-in after `.env.local` was deleted.
+- `npm run db:up` applies new migrations to an existing local database.
 - The demo shows the same figures in its cards, tables and charts.
 - Sync times from another year show their year.
 - A failed collector run no longer moves that collector's Last synced time.

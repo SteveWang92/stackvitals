@@ -18,12 +18,12 @@ npm run db:up
 ```
 
 That one command (`scripts/local-supabase.mjs`) starts Docker Desktop if it isn't running,
-boots the local Supabase stack, creates the login user and its allow-list row, and writes the
-local URL and keys to a git-ignored `.env.local`. Companion commands:
+boots the local Supabase stack, applies new migrations, creates the login user and its allow-list
+row, and writes the local URL and keys to a git-ignored `.env.local`. Companion commands:
 
 - `npm run db:down` — stop the local stack (your data stays in its Docker volume).
 - `npm run db:reset` — wipe the local database, re-apply migrations and seeds, re-provision the
-  login user. Use it after adding a migration.
+  login user.
 - `npm run dev:local` — `db:up` followed by the Vite dev server.
 
 To develop against a full dashboard instead of an empty one, add fictional demo rows:
@@ -59,10 +59,9 @@ Details worth knowing:
 - **`.env.local` overrides `.env`** for both the frontend and the collectors, so
   `npm run collect:status` writes into the local stack. Delete the file to point back at whatever
   `.env` holds.
-- **The login password** is generated on first provision and stored as `LOCAL_DEV_PASSWORD` in
+- **The login password** is generated when none is set and stored as `LOCAL_DEV_PASSWORD` in
   `.env.local`. Set `LOCAL_DEV_PASSWORD` (and optionally `LOCAL_DEV_EMAIL`) in `.env` yourself to
-  pin your own. Changing it only takes effect for a user that doesn't exist yet — run
-  `npm run db:reset` to recreate the user.
+  pin your own; the next `npm run db:up` applies it to the existing user.
 
 Prod credentials only belong in your scheduler's secrets and your host's build-time env vars —
 never in a local file.

@@ -222,6 +222,15 @@ function ensureStack(cli) {
   return started;
 }
 
+function applyMigrations(cli) {
+  // `supabase start` applies migrations only to a database it has just created.
+  if (runSupabase(cli, ['migration', 'up', '--local']) !== 0) {
+    fail('Applying new migrations failed. Fix the error above, or run `npm run db:reset` to rebuild the local database.');
+  }
+
+  log('✓ Migrations are up to date');
+}
+
 // --- Env files ---------------------------------------------------------------
 
 function parseEnvFile(path) {
@@ -311,28 +320,35 @@ function resolveLoginPassword() {
 
 // --- Provisioning ------------------------------------------------------------
 
-async function createLoginUser({ apiUrl, serviceKey }, { email, password }) {
-  const response = await fetch(`${apiUrl}/auth/v1/admin/users`, {
-    method: 'POST',
-    headers: {
-      apikey: serviceKey,
-      Authorization: `Bearer ${serviceKey}`,
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({ email, password, email_confirm: true }),
-  });
+/** Creates the login user, or sets the password of the one that exists so it always matches the env files. */
+async function provisionLoginUser({ apiUrl, serviceKey }, { email, password }) {
+  const request = async (path, method, body) => {
+    const response = await fetch(`${apiUrl}/auth/v1/admin/users${path}`, {
+      method,
+      headers: {
+        apikey: serviceKey,
+        Authorization: `Bearer ${serviceKey}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(body),
+    });
 
-  if (response.ok) {
-    return 'created';
+    if (!response.ok) {
+      fail(`Provisioning the local login user failed (HTTP ${response.status}): ${await response.text()}`);
+    }
+
+    return response.json();
+  };
+  const { users } = await request('?per_page=1000', 'GET');
+  const existing = users.find((user) => user.email === email.toLowerCase());
+
+  if (existing) {
+    await request(`/${existing.id}`, 'PUT', { password });
+    return 'updated';
   }
 
-  const body = await response.text();
-
-  if (/already been registered|email_exists/i.test(body)) {
-    return 'exists';
-  }
-
-  fail(`Creating the local login user failed (HTTP ${response.status}): ${body}`);
+  await request('', 'POST', { email, password, email_confirm: true });
+  return 'created';
 }
 
 async function addToAllowlist({ apiUrl, serviceKey }, email) {
@@ -355,9 +371,9 @@ async function addToAllowlist({ apiUrl, serviceKey }, email) {
 async function provision(stack) {
   const email = resolveLoginEmail();
   const { password, generatedPassword } = resolveLoginPassword();
-  const outcome = await createLoginUser(stack, { email, password });
+  const outcome = await provisionLoginUser(stack, { email, password });
 
-  log(outcome === 'created' ? `✓ Created local login user ${email}` : `✓ Local login user ${email} already exists`);
+  log(outcome === 'created' ? `✓ Created local login user ${email}` : `✓ Local login user ${email} exists, password synced`);
 
   await addToAllowlist(stack, email);
   log('✓ Allow-listed that email in public.dashboard_users');
@@ -370,7 +386,7 @@ async function provision(stack) {
   };
 
   // Only persist a password this script generated; a password you set in `.env` stays there.
-  if (generatedPassword && outcome === 'created') {
+  if (generatedPassword) {
     updates.LOCAL_DEV_PASSWORD = password;
   }
 
@@ -384,10 +400,6 @@ async function provision(stack) {
       ? '  Password     LOCAL_DEV_PASSWORD in .env.local (set your own there or in .env to pin it)'
       : '  Password     LOCAL_DEV_PASSWORD from your env file',
   );
-
-  if (outcome === 'exists' && generatedPassword) {
-    log('               (user predates this password — `npm run db:reset` re-creates it)');
-  }
 
   if (stack.studioUrl) {
     log(`  Studio       ${stack.studioUrl}`);
@@ -412,6 +424,8 @@ async function up(cli) {
   await ensureDocker();
 
   const stack = ensureStack(cli);
+
+  applyMigrations(cli);
 
   if (withDemoData) {
     await seedDemo(stack);
@@ -440,7 +454,11 @@ async function reset(cli) {
 
 async function demo(cli) {
   await ensureDocker();
-  await seedDemo(ensureStack(cli));
+
+  const stack = ensureStack(cli);
+
+  applyMigrations(cli);
+  await seedDemo(stack);
   log('  Reload the dashboard to see it.');
 }
 
