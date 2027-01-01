@@ -8,6 +8,7 @@ export interface HttpHealthTarget {
   projectSlug: ProjectSlug;
   url: string;
   followRedirects?: boolean;
+  sendBypassHeader?: boolean;
 }
 
 export interface HttpHealthOptions {
@@ -23,6 +24,7 @@ export function httpHealthTargets(config: CollectorConfig): HttpHealthTarget[] {
       projectSlug: project.slug,
       url: project.resources?.healthCheckUrl || project.publicUrl!,
       followRedirects: project.resources?.healthCheckFollowRedirects,
+      sendBypassHeader: project.resources?.healthCheckBypassHeader,
     }));
 }
 
@@ -38,25 +40,59 @@ function statusFromHttpStatus(httpStatus: number): StatusLevel {
   return 'failed';
 }
 
+const MAX_REDIRECTS = 20;
+
+/** The same host over a connection no less secure, treating `www.` as the same site. */
+function isSameSite(from: URL, to: URL): boolean {
+  const host = (url: URL) => url.host.replace(/^www\./, '');
+
+  return host(from) === host(to) && (to.protocol === 'https:' || from.protocol === 'http:');
+}
+
+/**
+ * The bypass header opens a WAF rule, so it must not reach another site. fetch keeps custom
+ * headers on every redirect it follows, so redirects are followed here for as long as it is sent.
+ */
+async function requestTarget(target: HttpHealthTarget, options: HttpHealthOptions): Promise<Response> {
+  const headers: Record<string, string> = {
+    'User-Agent': 'Mozilla/5.0 (compatible; StackVitals/1.0)',
+    Accept: 'text/html,application/xhtml+xml',
+  };
+  const redirect = target.followRedirects === false ? 'manual' : 'follow';
+
+  if (!target.sendBypassHeader || !options.bypassHeaderName || !options.bypassHeaderValue) {
+    return options.fetch(target.url, { method: 'GET', redirect, headers });
+  }
+
+  const bypassHeaders = { ...headers, [options.bypassHeaderName]: options.bypassHeaderValue };
+  let url = new URL(target.url);
+
+  for (let redirects = 0; redirects <= MAX_REDIRECTS; redirects += 1) {
+    const response = await options.fetch(url.toString(), { method: 'GET', redirect: 'manual', headers: bypassHeaders });
+    const location = response.headers.get('location');
+
+    if (redirect === 'manual' || !location || response.status < 300 || response.status >= 400) {
+      return response;
+    }
+
+    const next = new URL(location, url);
+
+    if (!isSameSite(url, next)) {
+      return options.fetch(next.toString(), { method: 'GET', redirect, headers });
+    }
+
+    url = next;
+  }
+
+  throw new Error(`Stopped after ${MAX_REDIRECTS} redirects.`);
+}
+
 async function checkTarget(target: HttpHealthTarget, options: HttpHealthOptions): Promise<CollectorHealthCheck> {
   const startedAt = Date.now();
   const checkedAt = new Date().toISOString();
 
   try {
-    const headers: Record<string, string> = {
-      'User-Agent': 'Mozilla/5.0 (compatible; StackVitals/1.0)',
-      Accept: 'text/html,application/xhtml+xml',
-    };
-
-    if (options.bypassHeaderName && options.bypassHeaderValue) {
-      headers[options.bypassHeaderName] = options.bypassHeaderValue;
-    }
-
-    const response = await options.fetch(target.url, {
-      method: 'GET',
-      redirect: target.followRedirects === false ? 'manual' : 'follow',
-      headers,
-    });
+    const response = await requestTarget(target, options);
 
     return {
       projectSlug: target.projectSlug,

@@ -47,6 +47,8 @@ export interface ProjectCollectorConfig {
     // Keep a deployment-origin redirect as the health signal instead of following it to a
     // custom domain. This is useful when the custom domain is protected by a WAF.
     healthCheckFollowRedirects?: boolean;
+    // Send the HTTP_HEALTH_CHECK_HEADER_NAME/VALUE header with this project's health check.
+    healthCheckBypassHeader?: boolean;
   };
 }
 

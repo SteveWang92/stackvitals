@@ -65,7 +65,7 @@ import { Aside } from '@astrojs/starlight/components';
 | 变量 | 必需 | 用途 |
 |---|---|---|
 | `HTTP_HEALTH_CHECK_HEADER_NAME` | 可选 | 健康检查请求的自定义请求头名称 |
-| `HTTP_HEALTH_CHECK_HEADER_VALUE` | 可选 | 自定义请求头值（用于 Cloudflare WAF 绕过） |
+| `HTTP_HEALTH_CHECK_HEADER_VALUE` | 可选 | 自定义请求头值（用于 Cloudflare WAF 绕过），仅对设置了 `healthCheckBypassHeader` 的项目发送 |
 
 ### 快照保留
 

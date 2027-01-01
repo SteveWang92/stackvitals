@@ -35,7 +35,9 @@ custom domain.
 
 Custom headers (`HTTP_HEALTH_CHECK_HEADER_NAME` / `HTTP_HEALTH_CHECK_HEADER_VALUE`) can be sent
 to work around Super Bot Fight Mode (Pro plan) via a WAF Skip rule. Free-plan Bot Fight Mode
-cannot be bypassed this way — use a non-Cloudflare URL for the health check instead.
+cannot be bypassed this way — use a non-Cloudflare URL for the health check instead. The header is
+sent only for projects that set `resources.healthCheckBypassHeader` to `true`, and is dropped when a
+redirect leaves the site.
 
 ### Amplify
 

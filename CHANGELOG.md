@@ -54,6 +54,8 @@ below as its notes.
 
 ### Security
 
+- The health-check bypass header goes only to projects that ask for it, never to other sites. Set
+  `resources.healthCheckBypassHeader` to `true` on each project that needs it.
 - The example aggregate RPC can be called only with the service-role key. Run its `revoke` and
   `grant` lines in every watched app that uses it.
 

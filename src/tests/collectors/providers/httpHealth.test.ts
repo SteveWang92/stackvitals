@@ -79,21 +79,34 @@ describe('collectHttpHealth', () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it('sends a browser-like User-Agent and an optional WAF bypass header', async () => {
-    const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(response(200));
+  it('sends the WAF bypass header only to projects that ask for it, and never to another site', async () => {
+    const redirects: Record<string, string> = {
+      'https://example.test/': 'https://www.example.test/home',
+      'https://www.example.test/home': 'https://login.other.test/',
+    };
+    const fetchMock = vi.fn<typeof fetch>(async (url) => {
+      const location = redirects[String(url)];
 
-    await collectHttpHealth([{ projectSlug: 'acme_site', url: 'https://example.test' }], {
-      fetch: fetchMock,
-      bypassHeaderName: 'X-Health-Check-Token',
-      bypassHeaderValue: 'secret-value',
+      return location ? new Response('', { status: 302, headers: { location } }) : response(200);
     });
 
-    const requestInit = fetchMock.mock.calls[0][1] as RequestInit;
+    const result = await collectHttpHealth(
+      [
+        { projectSlug: 'acme_site', url: 'https://example.test/', sendBypassHeader: true },
+        { projectSlug: 'todo_app', url: 'https://todo.test/' },
+      ],
+      { fetch: fetchMock, bypassHeaderName: 'X-Health-Check-Token', bypassHeaderValue: 'bypass' },
+    );
+    const sent = fetchMock.mock.calls.map(([url, init]) => [String(url), new Headers(init?.headers).get('X-Health-Check-Token')]);
 
-    expect(requestInit.headers).toMatchObject({
-      'User-Agent': expect.stringContaining('Mozilla/5.0'),
-      'X-Health-Check-Token': 'secret-value',
+    expect(Object.fromEntries(sent)).toEqual({
+      'https://example.test/': 'bypass',
+      'https://www.example.test/home': 'bypass',
+      'https://login.other.test/': null,
+      'https://todo.test/': null,
     });
+    expect(new Headers(fetchMock.mock.calls[0][1]?.headers).get('User-Agent')).toContain('Mozilla/5.0');
+    expect(result.healthChecks.map((check) => check.status)).toEqual(['healthy', 'healthy']);
   });
 
   it('can accept a deployment-origin redirect without following it', async () => {

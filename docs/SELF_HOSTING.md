@@ -155,7 +155,9 @@ project.
   expiration dates
 - Optional `HTTP_HEALTH_CHECK_HEADER_NAME` / `HTTP_HEALTH_CHECK_HEADER_VALUE`: sent as a
   request header on the public-URL health check so a Cloudflare WAF rule can skip **Super Bot
-  Fight Mode** for this collector only; does not work for free-plan Bot Fight Mode (see below)
+  Fight Mode** for this collector only; does not work for free-plan Bot Fight Mode (see below).
+  It goes only to projects that set `resources.healthCheckBypassHeader` to `true`, and not to
+  another site they redirect to
 - Optional `SNAPSHOT_RETENTION_DAYS`: how many days of snapshot history to keep (default `90`,
   minimum `31`). The day, week, month, and year charts keep their own daily totals.
 
@@ -207,7 +209,8 @@ If the public-URL health check returns 403 from a hosted scheduler but works fin
 elsewhere, Cloudflare Bot Fight Mode is most likely flagging the runner's datacenter IP range.
 The collector already sends a browser-like `User-Agent`, but that alone won't bypass it.
 `HTTP_HEALTH_CHECK_HEADER_NAME` / `HTTP_HEALTH_CHECK_HEADER_VALUE` plus a WAF custom rule with
-a Skip action only work around **Super Bot Fight Mode** (Pro plan and above) — free-plan **Bot
+a Skip action, with `resources.healthCheckBypassHeader` set to `true` on the affected project,
+only work around **Super Bot Fight Mode** (Pro plan and above) — free-plan **Bot
 Fight Mode** doesn't run on the Ruleset Engine at all, so no custom rule can exempt it. For a
 free-plan zone, set `resources.healthCheckUrl` on the affected project to a target that
 bypasses Cloudflare entirely instead (an Amplify app's free default domain, for example). The
