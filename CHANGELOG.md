@@ -31,6 +31,7 @@ below as its notes.
 
 ### Fixed
 
+- The landing page fits narrow phone screens without scrolling sideways.
 - `npm run db:up` restores local sign-in after `.env.local` was deleted.
 - `npm run db:up` applies new migrations to an existing local database.
 - The demo shows the same figures in its cards, tables and charts.
