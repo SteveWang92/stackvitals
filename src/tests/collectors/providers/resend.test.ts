@@ -102,7 +102,6 @@ describe('collectResendDomainHealth', () => {
       {
         projectSlug: 'todo_app',
         message: 'invalid api key',
-        retryable: true,
       },
     ]);
   });

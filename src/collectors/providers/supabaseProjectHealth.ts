@@ -22,7 +22,7 @@ export interface SupabaseProjectHealthOptions {
 const adapterKey = 'supabase_project_health';
 
 export async function collectSupabaseProjectHealth(
-  targets: SupabaseProjectHealthTarget[],
+  target: SupabaseProjectHealthTarget,
   options: SupabaseProjectHealthOptions,
 ): Promise<CollectorAdapterResult> {
   const startedAt = new Date().toISOString();
@@ -30,68 +30,60 @@ export async function collectSupabaseProjectHealth(
   const metrics: CollectorMetric[] = [];
   const errors: CollectorAdapterResult['errors'] = [];
 
-  await Promise.all(
-    targets.map(async (target) => {
-      const collectedAt = new Date().toISOString();
+  const collectedAt = new Date().toISOString();
 
-      resources.push({
+  resources.push({
+    projectSlug: target.projectSlug,
+    provider: 'supabase',
+    resourceType: 'project',
+    externalId: target.projectRef,
+    displayName: target.projectRef,
+    metadata: {
+      projectUrl: target.projectUrl,
+    },
+  });
+
+  try {
+    const result = await options.client.checkRestHealth(target.projectUrl);
+
+    metrics.push({
+      projectSlug: target.projectSlug,
+      provider: 'supabase',
+      metricKey: 'supabase_rest_available',
+      metricValue: result.ok ? 1 : 0,
+      status: result.ok ? 'healthy' : 'failed',
+      metadata: {
+        projectRef: target.projectRef,
+        detail: result.detail,
+      },
+      collectedAt,
+    });
+
+    if (!result.ok) {
+      errors.push({
         projectSlug: target.projectSlug,
-        provider: 'supabase',
-        resourceType: 'project',
-        externalId: target.projectRef,
-        displayName: target.projectRef,
-        metadata: {
-          projectUrl: target.projectUrl,
-        },
+        message: result.detail,
       });
+    }
+  } catch (error) {
+    const message = getErrorMessage(error, 'Supabase project health collection failed');
 
-      try {
-        const result = await options.client.checkRestHealth(target.projectUrl);
-
-        metrics.push({
-          projectSlug: target.projectSlug,
-          provider: 'supabase',
-          metricKey: 'supabase_rest_available',
-          metricValue: result.ok ? 1 : 0,
-          status: result.ok ? 'healthy' : 'failed',
-          metadata: {
-            projectRef: target.projectRef,
-            detail: result.detail,
-          },
-          collectedAt,
-        });
-
-        if (!result.ok) {
-          errors.push({
-            projectSlug: target.projectSlug,
-            message: result.detail,
-            retryable: true,
-          });
-        }
-      } catch (error) {
-        const message = getErrorMessage(error, 'Supabase project health collection failed');
-
-        metrics.push({
-          projectSlug: target.projectSlug,
-          provider: 'supabase',
-          metricKey: 'supabase_rest_available',
-          metricValue: 0,
-          status: 'failed',
-          metadata: {
-            projectRef: target.projectRef,
-          },
-          collectedAt,
-        });
-        errors.push({
-          projectSlug: target.projectSlug,
-          message,
-          retryable: true,
-        });
-      }
-    }),
-  );
-
-  const failedTargets = errors.length;
+    metrics.push({
+      projectSlug: target.projectSlug,
+      provider: 'supabase',
+      metricKey: 'supabase_rest_available',
+      metricValue: 0,
+      status: 'failed',
+      metadata: {
+        projectRef: target.projectRef,
+      },
+      collectedAt,
+    });
+    errors.push({
+      projectSlug: target.projectSlug,
+      message,
+    });
+  }
 
   return {
     provider: 'supabase',
@@ -99,10 +91,7 @@ export async function collectSupabaseProjectHealth(
     status: deriveResultStatus(metrics, errors),
     startedAt,
     finishedAt: new Date().toISOString(),
-    summary:
-      targets.length === 0
-        ? 'No Supabase project health targets configured.'
-        : `${targets.length - failedTargets}/${targets.length} Supabase project health targets collected.`,
+    summary: errors.length > 0 ? 'Supabase project health check failed.' : 'Supabase project health check passed.',
     resources,
     metrics,
     costs: [],
@@ -112,12 +101,12 @@ export async function collectSupabaseProjectHealth(
 }
 
 export function createSupabaseProjectHealthAdapter(
-  targets: SupabaseProjectHealthTarget[],
+  target: SupabaseProjectHealthTarget,
   options: SupabaseProjectHealthOptions,
 ): ProviderAdapter {
   return {
     provider: 'supabase',
     adapterKey,
-    collect: () => collectSupabaseProjectHealth(targets, options),
+    collect: () => collectSupabaseProjectHealth(target, options),
   };
 }

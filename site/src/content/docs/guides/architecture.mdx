@@ -33,7 +33,7 @@ refresh.
 ## Collector pipeline
 
 Everything flows through the `ProviderAdapter` contract in `src/collectors/types.ts`. Each
-provider implements `collect(context) → CollectorAdapterResult`, returning a uniform shape:
+provider implements `collect() → CollectorAdapterResult`, returning a uniform shape:
 `resources`, `metrics`, `costs`, `healthChecks`, `errors`, plus a `status`.
 
 - **`runCollectors.ts`** runs adapters sequentially, catches errors (converting them to a `failed`

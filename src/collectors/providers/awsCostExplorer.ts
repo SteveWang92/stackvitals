@@ -148,7 +148,7 @@ export async function collectAwsCostExplorer(options: AwsCostExplorerOptions): P
     try {
       dailyMetrics = await collectDailyCosts(options, period.end);
     } catch (error) {
-      errors.push({ message: getErrorMessage(error, 'AWS daily cost collection failed'), retryable: true });
+      errors.push({ message: getErrorMessage(error, 'AWS daily cost collection failed') });
     }
 
     const allCosts = [...costs, ...lastMonthCosts];
@@ -180,7 +180,6 @@ export async function collectAwsCostExplorer(options: AwsCostExplorerOptions): P
       errors: [
         {
           message: getErrorMessage(error, 'AWS Cost Explorer collection failed'),
-          retryable: true,
         },
       ],
     };

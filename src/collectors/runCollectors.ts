@@ -25,7 +25,6 @@ async function write(result: CollectorAdapterResult, record: (result: CollectorA
   } catch (error) {
     result.errors.push({
       message: `collector result write failed: ${getErrorMessage(error, 'Unknown collector error')}`,
-      retryable: true,
     });
 
     if (result.status === 'success' || result.status === 'skipped') {
@@ -50,7 +49,7 @@ export async function runCollectors(
     let result: CollectorAdapterResult;
 
     try {
-      result = await adapter.collect({ startedAt });
+      result = await adapter.collect();
     } catch (error) {
       const finishedAt = new Date().toISOString();
 
@@ -68,7 +67,6 @@ export async function runCollectors(
         errors: [
           {
             message: getErrorMessage(error, 'Unknown collector error'),
-            retryable: true,
           },
         ],
       };

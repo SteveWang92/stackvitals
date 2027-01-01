@@ -16,6 +16,7 @@ const result: CollectorAdapterResult = {
       projectSlug: 'acme_site',
       provider: 'http',
       resourceType: 'public_endpoint',
+      externalId: 'https://example.com/',
       displayName: 'https://example.com/',
       metadata: { source: 'health' },
     },
@@ -75,7 +76,7 @@ describe('createSupabaseCollectorRunRecorder', () => {
         project_id: 'project-acme-site-id',
         provider_id: 'provider-http-id',
         resource_type: 'public_endpoint',
-        external_id: 'acme_site:public_endpoint:https://example.com/',
+        external_id: 'https://example.com/',
         display_name: 'https://example.com/',
         metadata: { source: 'health' },
         last_seen_at: '2026-06-27T00:00:02.000Z',
@@ -119,13 +120,7 @@ describe('createSupabaseCollectorRunRecorder', () => {
       status: 'success',
       summary: '1/1 HTTP health checks passed.',
       error_message: null,
-      metadata: {
-        resources: 1,
-        metrics: 1,
-        costs: 0,
-        healthChecks: 1,
-        errors: [],
-      },
+      metadata: { errors: [] },
     });
   });
 
@@ -142,7 +137,7 @@ describe('createSupabaseCollectorRunRecorder', () => {
 
   it('stores the first error message on the run', async () => {
     const client = createClient();
-    const errors = [{ projectSlug: 'acme_site', message: 'Health check failed', retryable: true }];
+    const errors = [{ projectSlug: 'acme_site', message: 'Health check failed' }];
 
     await createSupabaseCollectorRunRecorder(client).recordRun({ ...result, adapterKey: 'example', errors });
 

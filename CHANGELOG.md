@@ -15,6 +15,7 @@ below as its notes.
 
 ### Changed
 
+- Failed checks name the network problem, such as an unknown host or a refused connection.
 - GitHub Actions status and deploy status follow the repository's default branch.
 - Amplify deploy status follows the latest finished build. Grant the collector
   `amplify:ListJobs`, or the status stays Unknown and the run reports an error.

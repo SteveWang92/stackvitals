@@ -135,7 +135,6 @@ export async function collectHttpHealth(targets: HttpHealthTarget[], options: Ht
   const errors = failedChecks.map((check) => ({
     projectSlug: check.projectSlug,
     message: check.errorMessage ?? `HTTP health check failed with status ${check.httpStatus ?? 'unknown'}.`,
-    retryable: true,
   }));
 
   return {

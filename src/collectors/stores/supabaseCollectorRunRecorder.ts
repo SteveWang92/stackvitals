@@ -17,10 +17,6 @@ export interface CollectorRunsInsert {
   error_message: string | null;
   metadata: {
     adapterKey?: string;
-    resources: number;
-    metrics: number;
-    costs: number;
-    healthChecks: number;
     errors: CollectorError[];
   };
 }
@@ -85,10 +81,6 @@ export interface SupabaseCollectorRunClient {
   insertCollectorRun: (row: CollectorRunsInsert) => Promise<void>;
 }
 
-function resourceExternalId(resource: CollectorResource): string {
-  return resource.externalId ?? `${resource.projectSlug ?? 'global'}:${resource.resourceType}:${resource.displayName}`;
-}
-
 /** Caches the pending lookup, since one batch asks for the same id in every row at once. */
 function cachedLookup(lookup: (key: string) => Promise<string>): (key: string) => Promise<string> {
   const ids = new Map<string, Promise<string>>();
@@ -123,7 +115,7 @@ export function createSupabaseCollectorRunRecorder(client: SupabaseCollectorRunC
         project_id: await nullableProjectId(resource.projectSlug),
         provider_id: await providerId(resource.provider),
         resource_type: resource.resourceType,
-        external_id: resourceExternalId(resource),
+        external_id: resource.externalId,
         display_name: resource.displayName,
         metadata: resource.metadata ?? {},
         last_seen_at: seenAt,
@@ -211,10 +203,6 @@ export function createSupabaseCollectorRunRecorder(client: SupabaseCollectorRunC
         error_message: result.errors[0]?.message ?? null,
         metadata: {
           ...(result.adapterKey ? { adapterKey: result.adapterKey } : {}),
-          resources: result.resources.length,
-          metrics: result.metrics.length,
-          costs: result.costs.length,
-          healthChecks: result.healthChecks.length,
           errors: result.errors,
         },
       });

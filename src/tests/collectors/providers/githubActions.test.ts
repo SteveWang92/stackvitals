@@ -249,7 +249,6 @@ describe('collectGitHubActionsUsage', () => {
       {
         projectSlug: 'recipe_box',
         message: 'repository not found',
-        retryable: true,
       },
     ]);
   });
@@ -567,7 +566,6 @@ describe('collectGitHubActionsUsage', () => {
       {
         projectSlug: 'docs_site',
         message: 'Deploy workflow "missing.yml" not found in example/docs-site.',
-        retryable: false,
       },
     ]);
   });
@@ -583,7 +581,7 @@ describe('collectGitHubActionsUsage', () => {
     );
 
     expect(result.metrics.map((item) => item.metricKey)).not.toContain('github_actions_deploy_status');
-    expect(result.errors).toEqual([{ projectSlug: 'docs_site', message: 'GitHub API request failed with 502', retryable: true }]);
+    expect(result.errors).toEqual([{ projectSlug: 'docs_site', message: 'GitHub API request failed with 502' }]);
   });
 
   it('does not fetch or report deploy status without a configured deploy workflow', async () => {

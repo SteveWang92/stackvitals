@@ -352,7 +352,6 @@ export async function collectAwsAppBackendStatus(
             errors.push({
               projectSlug: target.projectSlug,
               message: `${subject.label}: ${message}`,
-              retryable: true,
             });
           }
         }),

@@ -354,7 +354,7 @@ export async function collectOpenAiUsage(options: OpenAiUsageOptions): Promise<C
     try {
       daily.push(...dailyMetrics(...(await fetchRange(historyStart(options.now), recentStart))));
     } catch (error) {
-      errors.push({ message: getErrorMessage(error, 'OpenAI usage history collection failed'), retryable: true });
+      errors.push({ message: getErrorMessage(error, 'OpenAI usage history collection failed') });
     }
 
     const usage = aggregateUsage(bucketsWithin(usageBuckets, usagePeriod), options.apiKeyLabels);
@@ -397,7 +397,6 @@ export async function collectOpenAiUsage(options: OpenAiUsageOptions): Promise<C
       errors: [
         {
           message: getErrorMessage(error, 'OpenAI usage collection failed'),
-          retryable: true,
         },
       ],
     };

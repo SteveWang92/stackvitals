@@ -30,7 +30,7 @@ Supabase 是后端数据库和认证层。前端是部署在任意静态主机�
 
 ## 采集器管道
 
-所有数据流都通过 `src/collectors/types.ts` 中的 `ProviderAdapter` 契约。每个提供商实现 `collect(context) → CollectorAdapterResult`，返回统一的结构：`resources`、`metrics`、`costs`、`healthChecks`、`errors` 以及 `status`。
+所有数据流都通过 `src/collectors/types.ts` 中的 `ProviderAdapter` 契约。每个提供商实现 `collect() → CollectorAdapterResult`，返回统一的结构：`resources`、`metrics`、`costs`、`healthChecks`、`errors` 以及 `status`。
 
 - **`runCollectors.ts`** 按顺序运行适配器，捕获错误（将其转换为 `failed` 结果而非中止运行），可选地将每个结果传递给 `CollectorRunRecorder`，并推导出总体运行状态。
 - **`runConfiguredCollectors.ts`** 是入口点。它读取环境变量和 `projects.config.json`，然后有条件地组装适配器列表——只有在凭证存在时才添加适配器。

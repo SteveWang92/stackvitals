@@ -11,13 +11,10 @@ export interface CloudflarePagesTarget {
 export interface CloudflarePagesDeployment {
   id: string;
   url: string | null;
-  environment: string;
   latestStage: {
     name: string;
     status: string;
   };
-  createdOn: string;
-  modifiedOn: string;
   branch: string | null;
   commitMessage: string | null;
 }
@@ -117,7 +114,6 @@ export async function collectCloudflarePages(
         errors.push({
           projectSlug: target.projectSlug,
           message,
-          retryable: true,
         });
       }
     }),

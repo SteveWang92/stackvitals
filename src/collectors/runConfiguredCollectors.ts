@@ -18,10 +18,14 @@ import { createSupabaseCollectorRunRecorder } from './stores/supabaseCollectorRu
 import {
   EXAMPLE_CONFIG_PATH,
   configPathFromArgs,
+  hasAmplifyApp,
   hasAwsAppBackend,
+  hasGitHubActions,
+  hasSupabaseAggregate,
   hubCredentials,
   isAwsCostExplorerEnabled,
   isExampleConfigPath,
+  isHubSupabaseProject,
   loadLocalEnv,
   readCollectorConfig,
   withoutTrailingSlash,
@@ -89,13 +93,11 @@ adapters.push(
 
 if (hasAwsCredentials()) {
   const region = process.env.AWS_REGION || 'us-east-1';
-  const amplifyTargets = config.projects
-    .filter((project) => project.resources?.amplifyAppId && project.resources?.amplifyBranchName)
-    .map((project) => ({
-      projectSlug: project.slug,
-      appId: project.resources!.amplifyAppId!,
-      branchName: project.resources!.amplifyBranchName!,
-    }));
+  const amplifyTargets = config.projects.filter(hasAmplifyApp).map((project) => ({
+    projectSlug: project.slug,
+    appId: project.resources!.amplifyAppId!,
+    branchName: project.resources!.amplifyBranchName!,
+  }));
 
   adapters.push(createAmplifyAdapter(amplifyTargets, { client: createLiveAmplifyClient(region) }));
 
@@ -122,18 +124,16 @@ if (hasAwsCredentials()) {
 // The REST root probe requires a secret-tier key; publishable/anon keys get a 401
 // "Secret API key required".
 if (hubWrite) {
-  const hubSupabaseProject = config.projects.find((project) => project.resources?.hubSupabase && project.resources?.supabaseProjectRef);
+  const hubSupabaseProject = config.projects.find(isHubSupabaseProject);
 
-  if (hubSupabaseProject?.resources?.supabaseProjectRef) {
+  if (hubSupabaseProject) {
     adapters.push(
       createSupabaseProjectHealthAdapter(
-        [
-          {
-            projectSlug: hubSupabaseProject.slug,
-            projectRef: hubSupabaseProject.resources.supabaseProjectRef,
-            projectUrl: hubWrite.url,
-          },
-        ],
+        {
+          projectSlug: hubSupabaseProject.slug,
+          projectRef: hubSupabaseProject.resources!.supabaseProjectRef!,
+          projectUrl: hubWrite.url,
+        },
         { client: createLiveSupabaseProjectHealthClient(hubWrite.secretKey) },
       ),
     );
@@ -143,31 +143,20 @@ if (hubWrite) {
 // Each watched app declares its own Supabase aggregate credentials in the collector
 // config (as `${ENV_VAR}` placeholders), so every project gets a client scoped to its
 // own Supabase instance.
-for (const project of config.projects) {
-  const resources = project.resources;
-
-  if (
-    !resources?.supabaseProjectRef ||
-    !resources.supabaseAggregateRpcName ||
-    !resources.supabaseUrl ||
-    !resources.supabaseServiceRoleKey
-  ) {
-    continue;
-  }
+for (const project of config.projects.filter(hasSupabaseAggregate)) {
+  const resources = project.resources!;
 
   adapters.push(
     createSupabaseAggregateAdapter(
-      [
-        {
-          projectSlug: project.slug,
-          projectRef: resources.supabaseProjectRef,
-          rpcName: resources.supabaseAggregateRpcName,
-        },
-      ],
+      {
+        projectSlug: project.slug,
+        projectRef: resources.supabaseProjectRef!,
+        rpcName: resources.supabaseAggregateRpcName!,
+      },
       {
         client: createLiveSupabaseAggregateClient(
-          withoutTrailingSlash(resources.supabaseUrl),
-          resources.supabaseServiceRoleKey,
+          withoutTrailingSlash(resources.supabaseUrl!),
+          resources.supabaseServiceRoleKey!,
           resources.supabaseAnonKey,
         ),
       },
@@ -238,14 +227,8 @@ if (process.env.OPENAI_ADMIN_API_KEY) {
 const githubToken = githubActionsToken();
 
 if (githubToken) {
-  const githubTargets = config.projects.flatMap((project) => {
-    const repository = project.resources?.githubRepository;
-
-    if (!repository || project.resources?.githubActionsEnabled === false) {
-      return [];
-    }
-
-    const parts = githubRepositoryParts(repository);
+  const githubTargets = config.projects.filter(hasGitHubActions).flatMap((project) => {
+    const parts = githubRepositoryParts(project.resources!.githubRepository!);
 
     if (!parts) {
       console.warn(`Skipping invalid GitHub repository mapping for ${project.slug}: expected owner/repo.`);

@@ -1,22 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { buildGithubStepSummary } from '../../collectors/githubStepSummary';
-import type { CollectorAdapterResult, CollectorRunSummary } from '../../collectors/types';
-
-function result(overrides: Partial<CollectorAdapterResult> = {}): CollectorAdapterResult {
-  return {
-    provider: 'http',
-    status: 'success',
-    startedAt: '2026-06-27T00:00:00.000Z',
-    finishedAt: '2026-06-27T00:00:01.000Z',
-    summary: 'ok',
-    resources: [],
-    metrics: [],
-    costs: [],
-    healthChecks: [],
-    errors: [],
-    ...overrides,
-  };
-}
+import type { CollectorRunSummary } from '../../collectors/types';
+import { collectorResult } from './collectorResult';
 
 function summary(overrides: Partial<CollectorRunSummary> = {}): CollectorRunSummary {
   return {
@@ -24,7 +9,7 @@ function summary(overrides: Partial<CollectorRunSummary> = {}): CollectorRunSumm
     startedAt: '2026-06-27T00:00:00.000Z',
     finishedAt: '2026-06-27T00:00:02.000Z',
     recorded: true,
-    results: [result()],
+    results: [collectorResult()],
     ...overrides,
   };
 }
@@ -42,23 +27,23 @@ describe('buildGithubStepSummary', () => {
       summary({
         status: 'partial_success',
         results: [
-          result({
+          collectorResult({
             status: 'partial_success',
-            errors: [{ projectSlug: 'recipe_box', message: 'network unavailable', retryable: true }],
+            errors: [{ projectSlug: 'recipe_box', message: 'network unavailable' }],
           }),
         ],
       }),
     );
 
     expect(markdown).toContain('### Errors');
-    expect(markdown).toContain('| http | recipe_box | yes | network unavailable |');
+    expect(markdown).toContain('| http | recipe_box | network unavailable |');
   });
 
   it('lists degraded health checks in a dedicated table', () => {
     const markdown = buildGithubStepSummary(
       summary({
         results: [
-          result({
+          collectorResult({
             healthChecks: [
               {
                 projectSlug: 'recipe_box',
@@ -81,7 +66,7 @@ describe('buildGithubStepSummary', () => {
   it('escapes pipe characters in free-text fields', () => {
     const markdown = buildGithubStepSummary(
       summary({
-        results: [result({ summary: 'a | b' })],
+        results: [collectorResult({ summary: 'a | b' })],
       }),
     );
 

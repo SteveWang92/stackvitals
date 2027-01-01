@@ -398,7 +398,6 @@ export async function collectGitHubActionsUsage(
               errors.push({
                 projectSlug: target.projectSlug,
                 message: `Deploy workflow "${target.deployWorkflow}" not found in ${repositoryName(target)}.`,
-                retryable: false,
               });
             }
           } catch (deployError) {
@@ -406,7 +405,6 @@ export async function collectGitHubActionsUsage(
             errors.push({
               projectSlug: target.projectSlug,
               message: getErrorMessage(deployError, `Deploy workflow "${target.deployWorkflow}" collection failed`),
-              retryable: true,
             });
           }
         }
@@ -423,7 +421,6 @@ export async function collectGitHubActionsUsage(
           errors.push({
             projectSlug: target.projectSlug,
             message: `GitHub Actions minutes: ${getErrorMessage(error, 'collection failed')}`,
-            retryable: true,
           });
         }
       } catch (error) {
@@ -445,7 +442,6 @@ export async function collectGitHubActionsUsage(
         errors.push({
           projectSlug: target.projectSlug,
           message,
-          retryable: true,
         });
       }
     }),

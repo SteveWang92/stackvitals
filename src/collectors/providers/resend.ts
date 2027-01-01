@@ -98,7 +98,6 @@ export async function collectResendDomainHealth(targets: ResendTarget[], options
         errors.push({
           projectSlug: target.projectSlug,
           message,
-          retryable: true,
         });
       }
     }),

@@ -9,10 +9,7 @@ function deployment(overrides: Partial<CloudflarePagesDeployment> = {}): Cloudfl
   return {
     id: 'deploy-1',
     url: 'https://abc123.my-project.pages.dev',
-    environment: 'production',
     latestStage: { name: 'deploy', status: 'success' },
-    createdOn: '2026-07-01T00:00:00Z',
-    modifiedOn: '2026-07-01T00:05:00Z',
     branch: 'main',
     commitMessage: 'Update index.html',
     ...overrides,
@@ -103,7 +100,6 @@ describe('collectCloudflarePages', () => {
     expect(result.status).toBe('failed');
     expect(result.errors).toHaveLength(1);
     expect(result.errors[0].message).toContain('API timeout');
-    expect(result.errors[0].retryable).toBe(true);
 
     // An unreadable project says nothing about its deployment.
     expect(result.metrics).toEqual([

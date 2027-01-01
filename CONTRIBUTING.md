@@ -28,7 +28,7 @@ as a fork — open an issue first if you're unsure.
 ## Adding a provider adapter
 
 Every provider follows the same shape, defined by the `ProviderAdapter` contract in
-[`src/collectors/types.ts`](src/collectors/types.ts): a `collect(context)` function that returns
+[`src/collectors/types.ts`](src/collectors/types.ts): a `collect()` function that returns
 a uniform result — `resources`, `metrics`, `costs`, `healthChecks`, `errors`, and a `status`
 (`success | partial_success | skipped | failed`).
 

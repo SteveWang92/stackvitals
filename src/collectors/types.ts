@@ -2,15 +2,12 @@ import type { ProjectSlug, ProviderKey, StatusLevel } from '../types';
 
 export type CollectorRunStatus = 'success' | 'partial_success' | 'skipped' | 'failed';
 
-export interface CollectorContext {
-  startedAt: string;
-}
-
 export interface CollectorResource {
   projectSlug?: ProjectSlug;
   provider: ProviderKey;
   resourceType: string;
-  externalId?: string;
+  /** Identifies the resource within its project, provider and type. */
+  externalId: string;
   displayName: string;
   metadata?: Record<string, unknown>;
 }
@@ -64,7 +61,6 @@ export interface CollectorHealthCheck {
 export interface CollectorError {
   projectSlug?: ProjectSlug;
   message: string;
-  retryable: boolean;
 }
 
 export interface CollectorAdapterResult {
@@ -87,7 +83,7 @@ export interface CollectorAdapterResult {
 export interface ProviderAdapter {
   provider: ProviderKey;
   adapterKey?: string;
-  collect: (context: CollectorContext) => Promise<CollectorAdapterResult>;
+  collect: () => Promise<CollectorAdapterResult>;
 }
 
 export interface CollectorRunRecorder {

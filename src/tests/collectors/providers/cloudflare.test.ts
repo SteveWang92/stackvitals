@@ -228,7 +228,6 @@ describe('collectCloudflareDomains', () => {
       {
         projectSlug: 'acme_site',
         message: 'invalid token',
-        retryable: true,
       },
     ]);
   });

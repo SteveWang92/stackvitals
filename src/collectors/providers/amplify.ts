@@ -64,7 +64,6 @@ async function deployStatus(
     errors.push({
       projectSlug: target.projectSlug,
       message: `Amplify builds: ${getErrorMessage(error, 'collection failed')}`,
-      retryable: true,
     });
 
     return { status: 'unknown', metadata };
@@ -166,7 +165,6 @@ export async function collectAmplifyStatus(targets: AmplifyTarget[], options: Am
         errors.push({
           projectSlug: target.projectSlug,
           message,
-          retryable: true,
         });
       }
     }),

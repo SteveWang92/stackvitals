@@ -5,7 +5,7 @@ description: 如何为 StackVitals 添加新的提供商适配器。
 
 import { Aside, Steps } from '@astrojs/starlight/components';
 
-每个提供商都遵循相同的接口，定义在 `src/collectors/types.ts` 中的 `ProviderAdapter` 契约：一个 `collect(context)` 函数返回统一的结果——`resources`、`metrics`、`costs`、`healthChecks`、`errors` 以及一个 `status`（`success | partial_success | skipped | failed`）。
+每个提供商都遵循相同的接口，定义在 `src/collectors/types.ts` 中的 `ProviderAdapter` 契约：一个 `collect()` 函数返回统一的结果——`resources`、`metrics`、`costs`、`healthChecks`、`errors` 以及一个 `status`（`success | partial_success | skipped | failed`）。
 
 <Aside type="tip">
 本页面改编自仓库中的

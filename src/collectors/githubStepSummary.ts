@@ -33,11 +33,11 @@ export function buildGithubStepSummary(summary: CollectorRunSummary): string {
     lines.push('');
     lines.push('### Errors');
     lines.push('');
-    lines.push('| Provider | Project | Retryable | Message |');
-    lines.push('| --- | --- | --- | --- |');
+    lines.push('| Provider | Project | Message |');
+    lines.push('| --- | --- | --- |');
 
     for (const { provider, error } of errors) {
-      lines.push(`| ${provider} | ${error.projectSlug ?? '-'} | ${error.retryable ? 'yes' : 'no'} | ${escapeCell(error.message)} |`);
+      lines.push(`| ${provider} | ${error.projectSlug ?? '-'} | ${escapeCell(error.message)} |`);
     }
   }
 

@@ -24,7 +24,6 @@ interface CloudflareDnsRecordResponse {
   id?: string;
   name?: string;
   type?: string;
-  content?: string;
   proxied?: boolean;
 }
 
@@ -42,14 +41,11 @@ interface CloudflareRegistrarDomainResponse {
 interface CloudflarePagesDeploymentResponse {
   id?: string;
   url?: string | null;
-  environment?: string;
   is_skipped?: boolean;
   latest_stage?: {
     name?: string;
     status?: string;
   };
-  created_on?: string;
-  modified_on?: string;
   deployment_trigger?: {
     metadata?: {
       branch?: string | null;
@@ -66,13 +62,10 @@ function normalizeDeployment(deployment: CloudflarePagesDeploymentResponse): Clo
   return {
     id: deployment.id,
     url: deployment.url ?? null,
-    environment: deployment.environment ?? 'unknown',
     latestStage: {
       name: deployment.latest_stage.name,
       status: deployment.latest_stage.status,
     },
-    createdOn: deployment.created_on ?? '',
-    modifiedOn: deployment.modified_on ?? '',
     branch: deployment.deployment_trigger?.metadata?.branch ?? null,
     commitMessage: deployment.deployment_trigger?.metadata?.commit_message ?? null,
   };
@@ -113,7 +106,6 @@ function normalizeRecord(record: CloudflareDnsRecordResponse): CloudflareDnsReco
     id: record.id,
     name: record.name,
     type: record.type,
-    content: record.content,
     proxied: record.proxied,
   };
 }

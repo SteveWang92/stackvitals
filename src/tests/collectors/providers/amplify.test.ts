@@ -148,7 +148,6 @@ describe('collectAmplifyStatus', () => {
       {
         projectSlug: 'recipe_box',
         message: 'Amplify app not found',
-        retryable: true,
       },
     ]);
   });

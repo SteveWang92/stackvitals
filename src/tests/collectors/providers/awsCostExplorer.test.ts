@@ -153,7 +153,7 @@ describe('collectAwsCostExplorer', () => {
     const result = await collectAwsCostExplorer({ client, now: new Date('2026-06-27T12:00:00.000Z') });
 
     expect(result.status).toBe('partial_success');
-    expect(result.errors).toEqual([{ message: 'throttled', retryable: true }]);
+    expect(result.errors).toEqual([{ message: 'throttled' }]);
     expect(result.costs).toHaveLength(1);
   });
 
@@ -171,7 +171,6 @@ describe('collectAwsCostExplorer', () => {
       errors: [
         {
           message: 'AccessDeniedException',
-          retryable: true,
         },
       ],
     });

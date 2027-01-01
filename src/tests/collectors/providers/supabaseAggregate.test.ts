@@ -30,13 +30,13 @@ describe('collectSupabaseAggregateStatus', () => {
     ]);
 
     const result = await collectSupabaseAggregateStatus(
-      [{ projectSlug: 'todo_app', projectRef: 'project-ref', rpcName: 'collect_todo_app_status' }],
+      { projectSlug: 'todo_app', projectRef: 'project-ref', rpcName: 'collect_todo_app_status' },
       { client },
     );
 
     expect(client.rpc).toHaveBeenCalledWith('collect_todo_app_status', { project_ref: 'project-ref' });
     expect(result.status).toBe('success');
-    expect(result.summary).toBe('1/1 Supabase aggregate targets collected.');
+    expect(result.summary).toBe('Supabase aggregates collected.');
     expect(result.metrics).toEqual([
       {
         projectSlug: 'todo_app',
@@ -92,16 +92,19 @@ describe('collectSupabaseAggregateStatus', () => {
   });
 
   it('does not let a status word it does not know pass as healthy', async () => {
-    const result = await collectSupabaseAggregateStatus([{ projectSlug: 'todo_app', projectRef: 'project-ref', rpcName: 'collect' }], {
-      client: createClient([{ metric_key: 'todo_app_queue', metric_value: 1, status: 'error' }]),
-    });
+    const result = await collectSupabaseAggregateStatus(
+      { projectSlug: 'todo_app', projectRef: 'project-ref', rpcName: 'collect' },
+      {
+        client: createClient([{ metric_key: 'todo_app_queue', metric_value: 1, status: 'error' }]),
+      },
+    );
 
     expect(result.metrics[0].status).toBe('warning');
   });
 
   it('turns empty aggregate results into a warning metric', async () => {
     const result = await collectSupabaseAggregateStatus(
-      [{ projectSlug: 'todo_app', projectRef: 'project-ref', rpcName: 'collect_todo_app_status' }],
+      { projectSlug: 'todo_app', projectRef: 'project-ref', rpcName: 'collect_todo_app_status' },
       { client: createClient([]) },
     );
 
@@ -131,7 +134,7 @@ describe('collectSupabaseAggregateStatus', () => {
     };
 
     const result = await collectSupabaseAggregateStatus(
-      [{ projectSlug: 'todo_app', projectRef: 'project-ref', rpcName: 'collect_todo_app_status' }],
+      { projectSlug: 'todo_app', projectRef: 'project-ref', rpcName: 'collect_todo_app_status' },
       { client },
     );
 
@@ -154,15 +157,7 @@ describe('collectSupabaseAggregateStatus', () => {
       {
         projectSlug: 'todo_app',
         message: 'permission denied for function',
-        retryable: true,
       },
     ]);
-  });
-
-  it('skips cleanly when there are no configured targets', async () => {
-    const result = await collectSupabaseAggregateStatus([], { client: createClient([]) });
-
-    expect(result.status).toBe('skipped');
-    expect(result.summary).toBe('No Supabase aggregate targets configured.');
   });
 });

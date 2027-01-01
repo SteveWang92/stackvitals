@@ -1,28 +1,14 @@
 import { describe, expect, it, vi } from 'vitest';
 import { runCollectors } from '../../collectors/runCollectors';
 import type { CollectorAdapterResult, ProviderAdapter } from '../../collectors/types';
-
-function result(status: CollectorAdapterResult['status']): CollectorAdapterResult {
-  return {
-    provider: 'http',
-    status,
-    startedAt: '2026-06-27T00:00:00.000Z',
-    finishedAt: '2026-06-27T00:00:01.000Z',
-    summary: status,
-    resources: [],
-    metrics: [],
-    costs: [],
-    healthChecks: [],
-    errors: [],
-  };
-}
+import { collectorResult } from './collectorResult';
 
 describe('runCollectors', () => {
   it('returns success when every adapter succeeds', async () => {
     const summary = await runCollectors([
       {
         provider: 'http',
-        collect: async () => result('success'),
+        collect: async () => collectorResult(),
       },
     ]);
 
@@ -40,7 +26,7 @@ describe('runCollectors', () => {
       },
       {
         provider: 'supabase',
-        collect: async () => ({ ...result('success'), provider: 'supabase' }),
+        collect: async () => collectorResult({ provider: 'supabase' }),
       },
     ];
 
@@ -51,7 +37,7 @@ describe('runCollectors', () => {
     expect(summary.results[0]).toMatchObject({
       provider: 'http',
       status: 'failed',
-      errors: [{ message: 'network unavailable', retryable: true }],
+      errors: [{ message: 'network unavailable' }],
     });
     expect(summary.results[1]).toMatchObject({
       provider: 'supabase',
@@ -67,11 +53,11 @@ describe('runCollectors', () => {
       [
         {
           provider: 'http',
-          collect: async () => result('success'),
+          collect: async () => collectorResult(),
         },
         {
           provider: 'supabase',
-          collect: async () => ({ ...result('success'), provider: 'supabase' }),
+          collect: async () => collectorResult({ provider: 'supabase' }),
         },
       ],
       {
@@ -92,7 +78,7 @@ describe('runCollectors', () => {
     expect(summary.results[0]).toMatchObject({
       provider: 'http',
       status: 'partial_success',
-      errors: [{ message: 'collector result write failed: database unavailable', retryable: true }],
+      errors: [{ message: 'collector result write failed: database unavailable' }],
     });
     expect(summary.results[1]).toMatchObject({
       provider: 'supabase',

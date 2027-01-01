@@ -280,7 +280,7 @@ describe('collectOpenAiUsage', () => {
     const result = await collectOpenAiUsage({ client, now: new Date('2026-06-28T12:00:00.000Z') });
 
     expect(result.status).toBe('partial_success');
-    expect(result.errors).toEqual([{ message: 'rate limited', retryable: true }]);
+    expect(result.errors).toEqual([{ message: 'rate limited' }]);
     expect(result.costs).toHaveLength(2);
     expect(result.dailyMetrics).toContainEqual({ provider: 'openai', metricKey: 'openai_tokens', day: '2026-06-28', value: 470 });
   });
@@ -301,7 +301,6 @@ describe('collectOpenAiUsage', () => {
       errors: [
         {
           message: 'invalid admin key',
-          retryable: true,
         },
       ],
     });

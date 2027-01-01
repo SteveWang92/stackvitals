@@ -1,3 +1,5 @@
+import { HISTORY_WINDOW_DAYS } from '../../services/dashboard/history';
+
 /**
  * Snapshot tables are append-only, so without a retention pass they grow forever. Nothing
  * ever reads far back: the dashboard's widest queries are a 30-day history window and the cost
@@ -13,10 +15,10 @@
 export const DEFAULT_RETENTION_DAYS = 90;
 
 /**
- * The dashboard's history charts read 30 days back. Retention below that would silently
- * truncate them, so the floor is a day wider than the window the frontend asks for.
+ * Retention below the dashboard's history window would silently truncate its charts, so the
+ * floor is a day wider.
  */
-export const MIN_RETENTION_DAYS = 31;
+export const MIN_RETENTION_DAYS = HISTORY_WINDOW_DAYS + 1;
 
 interface PrunableTable {
   table: string;
@@ -52,7 +54,7 @@ export function parseRetentionDays(raw: string | undefined): number {
 
   if (parsed < MIN_RETENTION_DAYS) {
     throw new Error(
-      `SNAPSHOT_RETENTION_DAYS must be at least ${MIN_RETENTION_DAYS} so the dashboard's 30-day history stays intact, got ${parsed}.`,
+      `SNAPSHOT_RETENTION_DAYS must be at least ${MIN_RETENTION_DAYS} so the dashboard's ${HISTORY_WINDOW_DAYS}-day history stays intact, got ${parsed}.`,
     );
   }
 

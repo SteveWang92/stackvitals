@@ -44,7 +44,7 @@ Commits are Conventional Commits, enforced by commitlint + Husky (`commitlint.co
 
 ### Collector pipeline (the core abstraction)
 
-Everything flows through the `ProviderAdapter` contract in `src/collectors/types.ts`. Each provider implements `collect(context) => Promise<CollectorAdapterResult>`, returning a uniform shape: `resources`, `metrics`, `costs`, `healthChecks`, `errors`, plus a `status` (`success | partial_success | skipped | failed`).
+Everything flows through the `ProviderAdapter` contract in `src/collectors/types.ts`. Each provider implements `collect() => Promise<CollectorAdapterResult>`, returning a uniform shape: `resources`, `metrics`, `costs`, `healthChecks`, `errors`, plus a `status` (`success | partial_success | skipped | failed`).
 
 - **`runCollectors.ts`** runs adapters sequentially, catches thrown adapter errors (converting them to a `failed` result rather than aborting the run), optionally hands each result to a `CollectorRunRecorder`, and derives an overall run status.
 - **`runConfiguredCollectors.ts`** is the entry point (`collect:status`). It is the **one place** that reads env vars and loads `projects.config.json` (through `readCollectorConfig` in `config.ts`), then conditionally assembles the adapter list — an adapter is only added if its credentials are present. This is where you wire up a new provider. The git-ignored `projects.config.json` is the machine-readable inventory for monitored projects: it owns their provider resource references, health-check URLs, and top-level `domains` groups. Add every new deployed environment there so the dashboard can collect it; `projects.example.json` owns only the safe public shape.

@@ -93,6 +93,26 @@ export function isAwsCostExplorerEnabled(config: CollectorConfig): boolean {
   return config.aws?.costExplorerEnabled !== false;
 }
 
+// Which providers a project is collected for. The inventory and the runner share these, since a
+// provider the inventory leaves out has its stored data deleted.
+export function hasAmplifyApp({ resources }: ProjectCollectorConfig): boolean {
+  return Boolean(resources?.amplifyAppId && resources.amplifyBranchName);
+}
+
+export function hasSupabaseAggregate({ resources }: ProjectCollectorConfig): boolean {
+  return Boolean(
+    resources?.supabaseProjectRef && resources.supabaseAggregateRpcName && resources.supabaseUrl && resources.supabaseServiceRoleKey,
+  );
+}
+
+export function isHubSupabaseProject({ resources }: ProjectCollectorConfig): boolean {
+  return Boolean(resources?.hubSupabase && resources.supabaseProjectRef);
+}
+
+export function hasGitHubActions({ resources }: ProjectCollectorConfig): boolean {
+  return Boolean(resources?.githubRepository && resources.githubActionsEnabled !== false);
+}
+
 export function hasAwsAppBackend({ resources }: ProjectCollectorConfig): boolean {
   return Boolean(resources?.cognitoUserPoolId || resources?.dynamoDbTables?.length || resources?.lightsailInstances?.length);
 }
@@ -105,16 +125,11 @@ export function configuredProjectInventory(config: CollectorConfig): ConfiguredP
     const providers = new Set<ProviderKey>();
 
     if (resources?.healthCheckUrl || project.publicUrl) providers.add('http');
-    if (resources?.amplifyAppId && resources.amplifyBranchName) providers.add('amplify');
+    if (hasAmplifyApp(project)) providers.add('amplify');
     if (hasAwsAppBackend(project)) providers.add('aws');
-    if (
-      resources?.supabaseProjectRef &&
-      (resources.hubSupabase || (resources.supabaseAggregateRpcName && resources.supabaseUrl && resources.supabaseServiceRoleKey))
-    ) {
-      providers.add('supabase');
-    }
+    if (isHubSupabaseProject(project) || hasSupabaseAggregate(project)) providers.add('supabase');
     if (resources?.resendDomain) providers.add('resend');
-    if (resources?.githubRepository && resources.githubActionsEnabled !== false) providers.add('github');
+    if (hasGitHubActions(project)) providers.add('github');
     if (resources?.cloudflarePagesProject || cloudflareProjects.has(project.slug)) providers.add('cloudflare');
 
     return {

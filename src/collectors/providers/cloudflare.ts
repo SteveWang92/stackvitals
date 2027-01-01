@@ -25,7 +25,6 @@ export interface CloudflareDnsRecord {
   id: string;
   name: string;
   type: string;
-  content?: string;
   proxied?: boolean;
 }
 
@@ -285,7 +284,6 @@ export async function collectCloudflareDomains(targets: CloudflareTarget[], opti
         errors.push({
           projectSlug: target.projectSlug,
           message,
-          retryable: true,
         });
       }
     }),

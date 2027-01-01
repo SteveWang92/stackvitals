@@ -93,7 +93,6 @@ describe('collectAwsAppBackendStatus', () => {
       {
         projectSlug: 'todo_app',
         message: 'DynamoDB table todo-app-prod-data: ResourceNotFoundException',
-        retryable: true,
       },
     ]);
     expect(result.metrics.find((metric) => metric.metricKey === 'aws_cognito_user_pool_users')?.metricValue).toBe(12);

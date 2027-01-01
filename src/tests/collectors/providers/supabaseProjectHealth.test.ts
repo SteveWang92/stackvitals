@@ -12,13 +12,11 @@ describe('collectSupabaseProjectHealth', () => {
     const client = createClient(true);
 
     const result = await collectSupabaseProjectHealth(
-      [
-        {
-          projectSlug: 'status_hub',
-          projectRef: 'hub-project-ref',
-          projectUrl: 'https://hub.supabase.co',
-        },
-      ],
+      {
+        projectSlug: 'status_hub',
+        projectRef: 'hub-project-ref',
+        projectUrl: 'https://hub.supabase.co',
+      },
       { client },
     );
 
@@ -26,7 +24,7 @@ describe('collectSupabaseProjectHealth', () => {
     expect(result).toMatchObject({
       provider: 'supabase',
       status: 'success',
-      summary: '1/1 Supabase project health targets collected.',
+      summary: 'Supabase project health check passed.',
       resources: [
         {
           projectSlug: 'status_hub',
@@ -51,24 +49,21 @@ describe('collectSupabaseProjectHealth', () => {
 
   it('surfaces failed Supabase REST health checks', async () => {
     const result = await collectSupabaseProjectHealth(
-      [
-        {
-          projectSlug: 'status_hub',
-          projectRef: 'hub-project-ref',
-          projectUrl: 'https://hub.supabase.co',
-        },
-      ],
+      {
+        projectSlug: 'status_hub',
+        projectRef: 'hub-project-ref',
+        projectUrl: 'https://hub.supabase.co',
+      },
       { client: createClient(false, 'REST API returned 401') },
     );
 
     expect(result).toMatchObject({
       status: 'failed',
-      summary: '0/1 Supabase project health targets collected.',
+      summary: 'Supabase project health check failed.',
       errors: [
         {
           projectSlug: 'status_hub',
           message: 'REST API returned 401',
-          retryable: true,
         },
       ],
     });

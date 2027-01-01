@@ -35,7 +35,9 @@ describe('collectHttpHealth', () => {
   });
 
   it('isolates failed requests into errors without throwing', async () => {
-    const fetchMock = vi.fn<typeof fetch>().mockRejectedValue(new Error('DNS failed'));
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockRejectedValue(Object.assign(new TypeError('fetch failed'), { cause: new Error('getaddrinfo ENOTFOUND offline.example') }));
 
     const result = await collectHttpHealth([{ projectSlug: 'recipe_box', url: 'https://offline.example' }], { fetch: fetchMock });
 
@@ -43,13 +45,12 @@ describe('collectHttpHealth', () => {
     expect(result.healthChecks[0]).toMatchObject({
       status: 'failed',
       httpStatus: null,
-      errorMessage: 'DNS failed',
+      errorMessage: 'fetch failed: getaddrinfo ENOTFOUND offline.example',
     });
     expect(result.errors).toEqual([
       {
         projectSlug: 'recipe_box',
-        message: 'DNS failed',
-        retryable: true,
+        message: 'fetch failed: getaddrinfo ENOTFOUND offline.example',
       },
     ]);
   });

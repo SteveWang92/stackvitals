@@ -1,22 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { collectRunFailures, formatRunFailures } from '../../collectors/runFailures';
 import type { CollectorAdapterResult, CollectorRunSummary } from '../../collectors/types';
-
-function result(overrides: Partial<CollectorAdapterResult> = {}): CollectorAdapterResult {
-  return {
-    provider: 'http',
-    status: 'success',
-    startedAt: '2026-07-30T00:00:00.000Z',
-    finishedAt: '2026-07-30T00:00:01.000Z',
-    summary: 'ran',
-    resources: [],
-    metrics: [],
-    costs: [],
-    healthChecks: [],
-    errors: [],
-    ...overrides,
-  };
-}
+import { collectorResult } from './collectorResult';
 
 function summary(results: CollectorAdapterResult[], status: CollectorRunSummary['status'] = 'partial_success'): CollectorRunSummary {
   return {
@@ -30,13 +15,13 @@ function summary(results: CollectorAdapterResult[], status: CollectorRunSummary[
 
 describe('collectRunFailures', () => {
   it('returns nothing for a clean run', () => {
-    expect(collectRunFailures(summary([result()], 'success'))).toEqual([]);
+    expect(collectRunFailures(summary([collectorResult()], 'success'))).toEqual([]);
   });
 
   it('ignores warning-level metrics and health checks', () => {
     const failures = collectRunFailures(
       summary([
-        result({
+        collectorResult({
           provider: 'cloudflare',
           status: 'partial_success',
           metrics: [
@@ -69,12 +54,12 @@ describe('collectRunFailures', () => {
   it('collects adapter errors and failed metrics, and a failed health check once', () => {
     const failures = collectRunFailures(
       summary([
-        result({
+        collectorResult({
           provider: 'resend',
           status: 'failed',
-          errors: [{ projectSlug: 'demo', message: 'Resend API request failed with 401', retryable: true }],
+          errors: [{ projectSlug: 'demo', message: 'Resend API request failed with 401' }],
         }),
-        result({
+        collectorResult({
           provider: 'amplify',
           status: 'partial_success',
           metrics: [
@@ -87,8 +72,8 @@ describe('collectRunFailures', () => {
             },
           ],
         }),
-        result({
-          errors: [{ projectSlug: 'demo', message: 'HTTP health check failed with status 503.', retryable: true }],
+        collectorResult({
+          errors: [{ projectSlug: 'demo', message: 'HTTP health check failed with status 503.' }],
           metrics: [
             {
               provider: 'http',
@@ -122,7 +107,7 @@ describe('collectRunFailures', () => {
   it('does not fail the run on failed GitHub Actions metrics but still fails on GitHub collection errors', () => {
     const failures = collectRunFailures(
       summary([
-        result({
+        collectorResult({
           provider: 'github',
           status: 'partial_success',
           metrics: [
@@ -134,7 +119,7 @@ describe('collectRunFailures', () => {
               collectedAt: '2026-07-30T00:00:00.000Z',
             },
           ],
-          errors: [{ projectSlug: 'other', message: 'GitHub API request failed with 404', retryable: true }],
+          errors: [{ projectSlug: 'other', message: 'GitHub API request failed with 404' }],
         }),
       ]),
     );
