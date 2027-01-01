@@ -10,7 +10,7 @@ description: 所有支持的采集器适配器的完整参考——采集内容�
 | 适配器 | 采集内容 | 凭证 | 最小权限 |
 |---|---|---|---|
 | HTTP 健康检查 | 公共 URL 的可用性和响应时间 | 无（只需项目的公共 URL） | — |
-| Amplify | 部署状态、分支、最新构建 | AWS access key/secret、region | 只读 Amplify 访问 |
+| Amplify | 部署状态、分支、最新构建 | AWS access key/secret、region | 对已配置应用的 `amplify:GetApp`、`amplify:GetBranch` 和 `amplify:ListJobs` |
 | AWS Cost Explorer | 按 AWS 服务划分的账户级当月/上月成本 | AWS access key/secret、region | 只读 Cost Explorer 访问 |
 | AWS 应用后端 | Cognito 用户池可用性/用户估算值、DynamoDB 表状态/条目数/大小，以及 Lightsail 实例状态/检查/CPU | AWS access key/secret、资源 ID、可选 region | 对已配置资源的 `cognito-idp:DescribeUserPool` 和 `dynamodb:DescribeTable`；对 `*` 的 `lightsail:GetInstance` 和 `lightsail:GetInstanceMetricData` |
 | Supabase 项目健康 | 仪表盘自身项目的可达性 | 仪表盘 Supabase URL + `sb_secret_` key | 仪表盘自身的 secret key |
@@ -31,7 +31,7 @@ description: 所有支持的采集器适配器的完整参考——采集内容�
 
 ### Amplify
 
-从 AWS Amplify 读取部署状态。需要一个具有只读 Amplify 访问权限的 IAM 用户或角色。配置字段：`resources.amplifyAppId`、`resources.amplifyBranchName`，region 通过 `AWS_REGION` 设置。
+从分支最近一次完成的构建读取部署状态，跳过正在运行和已取消的构建。缺少 `amplify:ListJobs` 权限时，部署状态显示为 Unknown，并在采集结果中报告错误。配置字段：`resources.amplifyAppId`、`resources.amplifyBranchName`，region 通过 `AWS_REGION` 设置。
 
 ### AWS Cost Explorer
 

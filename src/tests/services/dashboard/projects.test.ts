@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { latestProviderStatuses } from '../../../services/dashboard/projects';
+import { latestProviderStatuses, projectFromRows } from '../../../services/dashboard/projects';
 import type { MetricSnapshotRow } from '../../../services/dashboard/rows';
 import type { StatusLevel } from '../../../types';
 
@@ -37,5 +37,29 @@ describe('latestProviderStatuses', () => {
         detail: 'Aws Dynamodb Table Active: 0',
       }),
     ]);
+  });
+});
+
+describe('projectFromRows', () => {
+  it('reads the deploy status from a build, not from whether the app could be reached', () => {
+    const project = projectFromRows(
+      { id: 'todo-app', slug: 'todo_app', name: 'Todo App', public_url: null },
+      {
+        resources: [],
+        metrics: [
+          { ...metric('amplify_target_available', 'failed', { appId: 'app-1' }), providers: { key: 'amplify', name: 'Amplify' } },
+          {
+            ...metric('amplify_deploy_status', 'healthy', { appId: 'app-1' }),
+            providers: { key: 'amplify', name: 'Amplify' },
+            collected_at: '2026-08-21T10:00:00.000Z',
+          },
+        ],
+        healthChecks: [],
+        healthCheckHistory: [],
+        collectorRuns: [],
+      },
+    );
+
+    expect(project.deployStatus).toBe('healthy');
   });
 });

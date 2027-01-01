@@ -128,7 +128,7 @@ export function projectFromRows(project: ProjectRow, rows: DashboardRows): Proje
   const healthChecks = rows.healthChecks.filter((check) => check.project_id === project.id);
   const latestHttp = latestBy(healthChecks, (check) => check.checked_at);
   const latestDeploy = latestBy(
-    metrics.filter((metric) => providerKey(metric) === 'amplify' || metric.metric_key.endsWith('_deploy_status')),
+    metrics.filter((metric) => metric.metric_key.endsWith('_deploy_status')),
     (metric) => metric.collected_at,
   );
   const lastSync = latestBy(

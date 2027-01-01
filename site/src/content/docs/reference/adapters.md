@@ -12,7 +12,7 @@ config switch below when those credentials do not include cost access.
 | Adapter | Collects | Credentials | Minimum permissions |
 |---|---|---|---|
 | HTTP health | Public URL up/down, response time | None (just the project's public URL) | — |
-| Amplify | Deploy status, branch, latest build | AWS access key/secret, region | Read-only Amplify access |
+| Amplify | Deploy status, branch, latest build | AWS access key/secret, region | `amplify:GetApp`, `amplify:GetBranch` and `amplify:ListJobs` on the configured app |
 | AWS Cost Explorer | Account-level month-to-date / last-month cost per AWS service | AWS access key/secret, region | Read-only Cost Explorer access |
 | AWS app backend | Cognito pool availability/user estimate, DynamoDB table status/count/size, and Lightsail instance state/checks/CPU | AWS access key/secret, resource IDs, optional region | `cognito-idp:DescribeUserPool` and `dynamodb:DescribeTable` on configured resources; `lightsail:GetInstance` and `lightsail:GetInstanceMetricData` on `*` |
 | Supabase project health | Reachability of the hub's own project | Hub Supabase URL + `sb_secret_` key | The hub's own secret key |
@@ -41,8 +41,9 @@ redirect leaves the site.
 
 ### Amplify
 
-Reads deploy status from AWS Amplify. Requires an IAM user or role with read-only access to
-Amplify. Config fields: `resources.amplifyAppId`, `resources.amplifyBranchName`, region via
+Reads deploy status from the branch's latest finished build; running and cancelled builds are
+skipped. Without `amplify:ListJobs` the deploy status is Unknown and the run reports an error.
+Config fields: `resources.amplifyAppId`, `resources.amplifyBranchName`, region via
 `AWS_REGION`.
 
 ### AWS Cost Explorer

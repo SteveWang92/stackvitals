@@ -1,4 +1,4 @@
-import type { ProjectSlug } from '../../types';
+import type { ProjectSlug, StatusLevel } from '../../types';
 import type { CollectorAdapterResult, CollectorMetric, CollectorResource, ProviderAdapter } from '../types';
 import { getErrorMessage } from '../errorMessage';
 import { deriveResultStatus } from './resultStatus';
@@ -25,13 +25,50 @@ export interface AmplifyBranch {
   updateTime?: string;
 }
 
+export interface AmplifyJob {
+  jobId: string;
+  status: string;
+  startTime?: string;
+}
+
 export interface AmplifyClient {
   getApp: (input: { appId: string }) => Promise<{ app: AmplifyApp }>;
   getBranch: (input: { appId: string; branchName: string }) => Promise<{ branch: AmplifyBranch }>;
+  // The branch's most recent builds, newest first.
+  listJobs: (input: { appId: string; branchName: string }) => Promise<AmplifyJob[]>;
 }
 
 export interface AmplifyOptions {
   client: AmplifyClient;
+}
+
+/** A build still running or cancelled says nothing about what is live, so the last finished one counts. */
+async function deployStatus(
+  target: AmplifyTarget,
+  options: AmplifyOptions,
+  errors: CollectorAdapterResult['errors'],
+): Promise<Pick<CollectorMetric, 'metricValue' | 'status' | 'metadata'>> {
+  const metadata = { appId: target.appId, branchName: target.branchName };
+
+  try {
+    const jobs = await options.client.listJobs({ appId: target.appId, branchName: target.branchName });
+    const latest = jobs.find((job) => job.status === 'SUCCEED' || job.status === 'FAILED');
+    const status: StatusLevel = !latest ? 'unknown' : latest.status === 'SUCCEED' ? 'healthy' : 'failed';
+
+    return {
+      metricValue: latest && (status === 'healthy' ? 1 : 0),
+      status,
+      metadata: { ...metadata, jobId: latest?.jobId, jobStatus: latest?.status, startTime: latest?.startTime },
+    };
+  } catch (error) {
+    errors.push({
+      projectSlug: target.projectSlug,
+      message: `Amplify builds: ${getErrorMessage(error, 'collection failed')}`,
+      retryable: true,
+    });
+
+    return { status: 'unknown', metadata };
+  }
 }
 
 export async function collectAmplifyStatus(targets: AmplifyTarget[], options: AmplifyOptions): Promise<CollectorAdapterResult> {
@@ -103,6 +140,13 @@ export async function collectAmplifyStatus(targets: AmplifyTarget[], options: Am
             },
             collectedAt,
           },
+          {
+            projectSlug: target.projectSlug,
+            provider: 'amplify',
+            metricKey: 'amplify_deploy_status',
+            ...(await deployStatus(target, options, errors)),
+            collectedAt,
+          },
         );
       } catch (error) {
         const message = getErrorMessage(error, 'Amplify collection failed');
@@ -128,7 +172,7 @@ export async function collectAmplifyStatus(targets: AmplifyTarget[], options: Am
     }),
   );
 
-  const failedTargets = errors.length;
+  const failedTargets = metrics.filter((metric) => metric.metricKey === 'amplify_target_available').length;
   const status = deriveResultStatus(metrics, errors);
 
   return {

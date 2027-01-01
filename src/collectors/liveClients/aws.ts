@@ -1,4 +1,4 @@
-import { AmplifyClient as AwsAmplifyClient, GetAppCommand, GetBranchCommand } from '@aws-sdk/client-amplify';
+import { AmplifyClient as AwsAmplifyClient, GetAppCommand, GetBranchCommand, ListJobsCommand } from '@aws-sdk/client-amplify';
 import { CognitoIdentityProviderClient as AwsCognitoClient, DescribeUserPoolCommand } from '@aws-sdk/client-cognito-identity-provider';
 import { CostExplorerClient as AwsCostExplorerClient, GetCostAndUsageCommand } from '@aws-sdk/client-cost-explorer';
 import { DescribeTableCommand, DynamoDBClient as AwsDynamoDbClient } from '@aws-sdk/client-dynamodb';
@@ -44,6 +44,15 @@ export function createLiveAmplifyClient(region: string): AmplifyClient {
           updateTime: result.branch.updateTime?.toISOString(),
         },
       };
+    },
+    listJobs: async (input) => {
+      const result = await client.send(new ListJobsCommand({ ...input, maxResults: 25 }));
+
+      return (result.jobSummaries ?? []).map((job) => ({
+        jobId: job.jobId ?? '',
+        status: job.status ?? 'unknown',
+        startTime: job.startTime?.toISOString(),
+      }));
     },
   };
 }

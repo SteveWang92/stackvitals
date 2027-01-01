@@ -11,6 +11,8 @@ below as its notes.
 
 ### Changed
 
+- Amplify deploy status follows the latest finished build. Grant the collector
+  `amplify:ListJobs`, or the status stays Unknown and the run reports an error.
 - "View detail" on an app card opens the App Detail tab.
 
 ### Fixed

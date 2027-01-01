@@ -21,6 +21,7 @@ function createClient(overrides: Partial<AmplifyClient> = {}): AmplifyClient {
         updateTime: '2026-06-27T00:00:00.000Z',
       },
     }),
+    listJobs: vi.fn().mockResolvedValue([{ jobId: '214', status: 'SUCCEED', startTime: '2026-06-27T00:00:00.000Z' }]),
     ...overrides,
   };
 }
@@ -60,7 +61,11 @@ describe('collectAmplifyStatus', () => {
         },
       },
     ]);
-    expect(result.metrics.map((metric) => metric.metricKey)).toEqual(['amplify_app_available', 'amplify_branch_available']);
+    expect(result.metrics.map((metric) => metric.metricKey)).toEqual([
+      'amplify_app_available',
+      'amplify_branch_available',
+      'amplify_deploy_status',
+    ]);
     expect(result.errors).toHaveLength(0);
   });
 
@@ -84,6 +89,37 @@ describe('collectAmplifyStatus', () => {
         stage: 'DEVELOPMENT',
       },
     });
+  });
+
+  it('reports a failed build, looking past running and cancelled ones', async () => {
+    const client = createClient({
+      listJobs: vi.fn().mockResolvedValue([
+        { jobId: '4', status: 'RUNNING' },
+        { jobId: '3', status: 'CANCELLED' },
+        { jobId: '2', status: 'FAILED' },
+        { jobId: '1', status: 'SUCCEED' },
+      ]),
+    });
+
+    const result = await collectAmplifyStatus([{ projectSlug: 'todo_app', appId: 'app-123', branchName: 'main' }], { client });
+
+    expect(result.metrics).toContainEqual(
+      expect.objectContaining({
+        metricKey: 'amplify_deploy_status',
+        status: 'failed',
+        metadata: expect.objectContaining({ jobId: '2' }),
+      }),
+    );
+  });
+
+  it('leaves the deploy unknown and reports an error when builds cannot be read', async () => {
+    const client = createClient({ listJobs: vi.fn().mockRejectedValue(new Error('not authorized to perform: amplify:ListJobs')) });
+
+    const result = await collectAmplifyStatus([{ projectSlug: 'todo_app', appId: 'app-123', branchName: 'main' }], { client });
+
+    expect(result.summary).toBe('1/1 Amplify targets collected.');
+    expect(result.metrics).toContainEqual(expect.objectContaining({ metricKey: 'amplify_deploy_status', status: 'unknown' }));
+    expect(result.errors.map((error) => error.message)).toEqual(['Amplify builds: not authorized to perform: amplify:ListJobs']);
   });
 
   it('isolates target API failures without throwing', async () => {

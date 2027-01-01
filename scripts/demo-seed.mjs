@@ -331,15 +331,14 @@ function projectMetricRows(project, projectId, now, dayOffset) {
       metric(
         projectId,
         'amplify',
-        'amplify_branch_available',
+        'amplify_deploy_status',
         deployFailed ? 0 : 1,
         deployFailed ? 'failed' : 'healthy',
         {
           appId: `d${project.slug}01`,
           branchName: 'main',
-          stage: 'PRODUCTION',
+          jobId: String(buildNumber),
           jobStatus: deployFailed ? 'FAILED' : 'SUCCEED',
-          buildNumber,
         },
         at,
       ),
