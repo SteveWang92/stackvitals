@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { runCollectors } from '../../collectors/runCollectors';
-import type { CollectorAdapterResult, CollectorRunRecord, ProviderAdapter } from '../../collectors/types';
+import type { CollectorAdapterResult, ProviderAdapter } from '../../collectors/types';
 
 function result(status: CollectorAdapterResult['status']): CollectorAdapterResult {
   return {
@@ -56,48 +56,6 @@ describe('runCollectors', () => {
     expect(summary.results[1]).toMatchObject({
       provider: 'supabase',
       status: 'success',
-    });
-  });
-
-  it('records every adapter attempt when a recorder is provided', async () => {
-    const records: CollectorRunRecord[] = [];
-
-    const summary = await runCollectors(
-      [
-        {
-          provider: 'http',
-          collect: async () => result('success'),
-        },
-      ],
-      {
-        recorder: {
-          recordCollectorResult: async (result) => {
-            records.push({
-              provider: result.provider,
-              startedAt: result.startedAt,
-              finishedAt: result.finishedAt,
-              status: result.status,
-              summary: result.summary,
-              errorMessage: result.errors[0]?.message ?? null,
-              metadata: {
-                resources: result.resources.length,
-                metrics: result.metrics.length,
-                costs: result.costs.length,
-                healthChecks: result.healthChecks.length,
-                errors: result.errors,
-              },
-            });
-          },
-        },
-      },
-    );
-
-    expect(summary.status).toBe('success');
-    expect(records).toHaveLength(1);
-    expect(records[0]).toMatchObject({
-      provider: 'http',
-      status: 'success',
-      errorMessage: null,
     });
   });
 

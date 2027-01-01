@@ -5,7 +5,6 @@ import {
   formatPruneResults,
   parseRetentionDays,
   pruneSnapshots,
-  retentionCutoff,
   type SnapshotPruneClient,
 } from '../../../collectors/stores/pruneSnapshots';
 
@@ -33,12 +32,6 @@ describe('parseRetentionDays', () => {
   it('rejects non-integer values', () => {
     expect(() => parseRetentionDays('ninety')).toThrow(/whole number/);
     expect(() => parseRetentionDays('45.5')).toThrow(/whole number/);
-  });
-});
-
-describe('retentionCutoff', () => {
-  it('subtracts the retention window from now', () => {
-    expect(retentionCutoff(90, new Date('2026-07-30T00:00:00.000Z'))).toBe('2026-05-01T00:00:00.000Z');
   });
 });
 

@@ -11,6 +11,9 @@ export function metricSubjectKey(row: MetricSnapshotRow): string {
   const service =
     metadataText(row.metadata, [
       'serviceName',
+      'repository',
+      // Ahead of `url`, which is a different one for every Cloudflare Pages deployment.
+      'projectName',
       'url',
       'domain',
       'appId',

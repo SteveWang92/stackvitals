@@ -90,23 +90,6 @@ export interface ProviderAdapter {
   collect: (context: CollectorContext) => Promise<CollectorAdapterResult>;
 }
 
-export interface CollectorRunRecord {
-  provider: ProviderKey;
-  startedAt: string;
-  finishedAt: string;
-  status: CollectorRunStatus;
-  summary: string;
-  errorMessage: string | null;
-  metadata: {
-    adapterKey?: string;
-    resources: number;
-    metrics: number;
-    costs: number;
-    healthChecks: number;
-    errors: CollectorError[];
-  };
-}
-
 export interface CollectorRunRecorder {
   recordCollectorResult: (result: CollectorAdapterResult) => Promise<void>;
 }

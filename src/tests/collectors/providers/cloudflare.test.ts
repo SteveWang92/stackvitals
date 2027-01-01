@@ -100,6 +100,12 @@ describe('collectCloudflareDomains', () => {
     expect(result.metrics.every((metric) => metric.metadata?.aggregateOnly === true)).toBe(true);
   });
 
+  it('names metrics after the zone when the config capitalizes the domain', async () => {
+    const result = await collectCloudflareDomains([{ domain: 'Example.org' }], { client: createClient() });
+
+    expect(result.metrics.every((metric) => metric.metadata?.domain === 'example.org')).toBe(true);
+  });
+
   it('leaves shared domains unallocated when projectSlug is omitted', async () => {
     const result = await collectCloudflareDomains([{ domain: 'example.org' }], { client: createClient() });
 

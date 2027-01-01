@@ -55,6 +55,22 @@ describe('latestMetricRowsBySubject', () => {
     ]);
   });
 
+  it.each([
+    [
+      'a Cloudflare Pages project',
+      { projectName: 'site', url: 'https://aaa.example' },
+      { projectName: 'site', url: 'https://bbb.example' },
+    ],
+    ['a GitHub repository', { repository: 'owner/site' }, { repository: 'owner/site' }],
+  ])('replaces a failed reading of %s with the next one', (_subject, before, after) => {
+    const rows = latestMetricRowsBySubject([
+      metric('failure_metric', 0, before, '2026-08-21T10:00:00.000Z', 'failed'),
+      metric('success_metric', 1, after),
+    ]);
+
+    expect(rows.map((row) => row.status)).toEqual(['healthy']);
+  });
+
   it('drops a subject the collector stopped reporting a staleness window ago', () => {
     const rows = latestMetricRowsBySubject([
       metric('aws_dynamodb_table_active', 1, { tableName: 'todos' }),

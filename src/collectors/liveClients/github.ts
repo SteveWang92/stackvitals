@@ -20,20 +20,14 @@ interface GitHubWorkflowRunsResponse {
   workflow_runs?: GitHubWorkflowRunResponseItem[];
 }
 
-function requestUrl(path: string, params: Record<string, string | number | undefined> = {}): string {
+function requestUrl(path: string, params: Record<string, string | number> = {}): string {
   const url = new URL(`https://api.github.com${path}`);
 
   for (const [key, value] of Object.entries(params)) {
-    if (value !== undefined) {
-      url.searchParams.set(key, String(value));
-    }
+    url.searchParams.set(key, String(value));
   }
 
   return url.toString();
-}
-
-function encodePathSegment(value: string): string {
-  return encodeURIComponent(value);
 }
 
 function normalizeRun(run: GitHubWorkflowRunResponseItem): GitHubWorkflowRun {
@@ -51,7 +45,7 @@ function normalizeRun(run: GitHubWorkflowRunResponseItem): GitHubWorkflowRun {
 }
 
 export function createLiveGitHubActionsClient(token: string): GitHubActionsClient {
-  async function request<T>(path: string, params?: Record<string, string | number | undefined>, allowMissing = false): Promise<T | null> {
+  async function request<T>(path: string, params?: Record<string, string | number>, allowMissing = false): Promise<T | null> {
     const response = await fetch(requestUrl(path, params), {
       headers: {
         Accept: 'application/vnd.github+json',
@@ -63,7 +57,7 @@ export function createLiveGitHubActionsClient(token: string): GitHubActionsClien
     const text = await response.text();
 
     if (!response.ok) {
-      if (allowMissing && (response.status === 403 || response.status === 404)) {
+      if (allowMissing && response.status === 404) {
         return null;
       }
 
@@ -76,7 +70,7 @@ export function createLiveGitHubActionsClient(token: string): GitHubActionsClien
 
   return {
     listWorkflowRuns: async ({ owner, repo, since }) => {
-      const path = `/repos/${encodePathSegment(owner)}/${encodePathSegment(repo)}/actions/runs`;
+      const path = `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/actions/runs`;
       const items: GitHubWorkflowRunResponseItem[] = [];
       let batch: GitHubWorkflowRunResponseItem[];
 
@@ -112,7 +106,7 @@ export function createLiveGitHubActionsClient(token: string): GitHubActionsClien
     },
     listWorkflowRunsForWorkflow: async ({ owner, repo, workflow, limit }) => {
       const response = await request<GitHubWorkflowRunsResponse>(
-        `/repos/${encodePathSegment(owner)}/${encodePathSegment(repo)}/actions/workflows/${encodePathSegment(workflow)}/runs`,
+        `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/actions/workflows/${encodeURIComponent(workflow)}/runs`,
         { per_page: limit },
         true,
       );

@@ -10,6 +10,7 @@ import { createOpenAiUsageAdapter } from './providers/openaiUsage';
 import { createResendDomainHealthAdapter } from './providers/resend';
 import { createSupabaseAggregateAdapter } from './providers/supabaseAggregate';
 import { createSupabaseProjectHealthAdapter } from './providers/supabaseProjectHealth';
+import { getErrorMessage } from './errorMessage';
 import { buildGithubStepSummary } from './githubStepSummary';
 import { collectRunFailures, formatRunFailures } from './runFailures';
 import { runCollectors } from './runCollectors';
@@ -42,8 +43,14 @@ function hasAwsCredentials(): boolean {
   return Boolean(process.env.AWS_ACCESS_KEY_ID && process.env.AWS_SECRET_ACCESS_KEY);
 }
 
+// The clients append paths that start with a slash.
+function withoutTrailingSlash(url: string): string {
+  return url.replace(/\/+$/, '');
+}
+
+// Unset workflow secrets and blank `.env` entries both arrive as empty strings.
 function githubActionsToken(): string | undefined {
-  return process.env.GH_ACTIONS_TOKEN ?? process.env.GITHUB_TOKEN;
+  return process.env.GH_ACTIONS_TOKEN || process.env.GITHUB_TOKEN;
 }
 
 function githubRepositoryParts(repository: string): { owner: string; repo: string } | null {
@@ -58,7 +65,7 @@ function githubRepositoryParts(repository: string): { owner: string; repo: strin
 
 loadLocalEnv();
 
-const hubSupabaseUrl = process.env.VITE_SUPABASE_URL;
+const hubSupabaseUrl = withoutTrailingSlash(process.env.VITE_SUPABASE_URL ?? '');
 const rawHubSupabaseSecretKey = process.env.HUB_SUPABASE_SECRET_KEY;
 const hubSupabaseSecretKey = rawHubSupabaseSecretKey?.startsWith('sb_secret_') ? rawHubSupabaseSecretKey : undefined;
 const hubWrite = hubSupabaseUrl && hubSupabaseSecretKey ? { url: hubSupabaseUrl, secretKey: hubSupabaseSecretKey } : undefined;
@@ -87,7 +94,7 @@ adapters.push(
 );
 
 if (hasAwsCredentials()) {
-  const region = process.env.AWS_REGION ?? 'us-east-1';
+  const region = process.env.AWS_REGION || 'us-east-1';
   const amplifyTargets = config.projects
     .filter((project) => project.resources?.amplifyAppId && project.resources?.amplifyBranchName)
     .map((project) => ({
@@ -107,7 +114,7 @@ if (hasAwsCredentials()) {
   // read-only actions listed in docs/SELF_HOSTING.md.
   const awsBackendTargets = config.projects.filter(hasAwsAppBackend).map((project) => ({
     projectSlug: project.slug,
-    region: project.resources!.awsBackendRegion ?? region,
+    region: project.resources!.awsBackendRegion || region,
     cognitoUserPoolId: project.resources!.cognitoUserPoolId,
     dynamoDbTables: project.resources!.dynamoDbTables ?? [],
     lightsailInstances: project.resources!.lightsailInstances ?? [],
@@ -163,7 +170,13 @@ for (const project of config.projects) {
           rpcName: resources.supabaseAggregateRpcName,
         },
       ],
-      { client: createLiveSupabaseAggregateClient(resources.supabaseUrl, resources.supabaseServiceRoleKey, resources.supabaseAnonKey) },
+      {
+        client: createLiveSupabaseAggregateClient(
+          withoutTrailingSlash(resources.supabaseUrl),
+          resources.supabaseServiceRoleKey,
+          resources.supabaseAnonKey,
+        ),
+      },
     ),
   );
 }
@@ -292,11 +305,7 @@ console.log(
         metrics: result.metrics.length,
         costs: result.costs.length,
         healthChecks: result.healthChecks.length,
-        errors: result.errors.map((error) => ({
-          projectSlug: error.projectSlug,
-          message: error.message,
-          retryable: error.retryable,
-        })),
+        errors: result.errors,
         degradedHealthChecks: result.healthChecks
           .filter((check) => check.status !== 'healthy')
           .map((check) => ({
@@ -337,7 +346,7 @@ if (hubWrite) {
 
     console.log(formatPruneResults(await pruneSnapshots(pruneClient, { retentionDays }), retentionDays));
   } catch (error) {
-    console.warn(`Snapshot retention skipped: ${error instanceof Error ? error.message : 'unknown error'}`);
+    console.warn(`Snapshot retention skipped: ${getErrorMessage(error, 'unknown error')}`);
   }
 }
 

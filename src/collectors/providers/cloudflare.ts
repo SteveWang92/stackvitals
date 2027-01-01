@@ -123,8 +123,8 @@ function isCloudflareRegistrar(name: string | null): boolean {
 function domainMetrics(target: CloudflareTarget, inventory: CloudflareDomainInventory, collectedAt: string): CollectorMetric[] {
   const zoneStatus = zoneStatusLevel(inventory.zone);
   const records = inventory.dnsRecords;
-  const apexRecords = records.filter((record) => record.name.toLowerCase() === target.domain.toLowerCase());
-  const wwwRecords = records.filter((record) => record.name.toLowerCase() === `www.${target.domain}`.toLowerCase());
+  const apexRecords = records.filter((record) => record.name.toLowerCase() === target.domain);
+  const wwwRecords = records.filter((record) => record.name.toLowerCase() === `www.${target.domain}`);
   const mxRecords = records.filter((record) => record.type.toUpperCase() === 'MX');
   const proxiedRecords = records.filter((record) => record.proxied).length;
   const registrar = registrarName(inventory);
@@ -224,7 +224,7 @@ function domainResources(target: CloudflareTarget, inventory: CloudflareDomainIn
   const relevantRecords = inventory.dnsRecords.filter((record) => {
     const name = record.name.toLowerCase();
 
-    return name === target.domain.toLowerCase() || name === `www.${target.domain}`.toLowerCase() || record.type.toUpperCase() === 'MX';
+    return name === target.domain || name === `www.${target.domain}` || record.type.toUpperCase() === 'MX';
   });
 
   return [
@@ -268,7 +268,9 @@ export async function collectCloudflareDomains(targets: CloudflareTarget[], opti
   const errors: CollectorAdapterResult['errors'] = [];
 
   await Promise.all(
-    targets.map(async (target) => {
+    targets.map(async (configured) => {
+      // Cloudflare names zones in lower case, and the dashboard matches metrics to zones by name.
+      const target = { ...configured, domain: configured.domain.toLowerCase() };
       const collectedAt = new Date().toISOString();
 
       try {

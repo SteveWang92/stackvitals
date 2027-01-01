@@ -9,6 +9,25 @@ below as its notes.
 
 ## [Unreleased]
 
+### Fixed
+
+- Health checks are saved for every site when one of them cannot be reached.
+- A Supabase aggregate RPC can report several metrics for the same resource.
+- Placeholders in a project's name, slug or public URL show their resolved values on the dashboard.
+- Blank `AWS_REGION`, `GH_ACTIONS_TOKEN` and health-check URL values fall back to their defaults.
+- A fixed Cloudflare Pages deploy or GitHub collection error clears on the next collector run.
+- A GitHub request error no longer shows the project's deploy as failed.
+- Resend domains still being verified show as needing attention instead of failed.
+- Aggregate RPC rows with an unrecognized status show as needing attention instead of healthy.
+- Domains written with capital letters in the collector config show their details.
+- Cloudflare Pages status follows the latest production deployment, not a newer preview.
+- A domain keeps its zone and DNS details when Cloudflare refuses the registrar lookup.
+- Domains with more than 100 DNS records are read in full.
+- A GitHub rate limit is no longer reported as a missing deploy workflow.
+- Several Resend domains no longer run into Resend's request limit.
+- Supabase URLs written with a trailing slash work in the collector.
+- The collector's failure alert lists each failed health check once.
+
 ## [1.12.1] - 2026-12-25
 
 ### Changed

@@ -1,11 +1,10 @@
-import { buildCollectorRunRecord } from '../collectorRunRecords';
 import type {
   CollectorCost,
   CollectorDailyMetric,
   CollectorHealthCheck,
   CollectorMetric,
+  CollectorError,
   CollectorResource,
-  CollectorRunRecord,
   CollectorRunRecorder,
 } from '../types';
 
@@ -16,7 +15,14 @@ export interface CollectorRunsInsert {
   status: string;
   summary: string;
   error_message: string | null;
-  metadata: CollectorRunRecord['metadata'];
+  metadata: {
+    adapterKey?: string;
+    resources: number;
+    metrics: number;
+    costs: number;
+    healthChecks: number;
+    errors: CollectorError[];
+  };
 }
 
 export interface ResourceUpsert {
@@ -56,7 +62,7 @@ export interface HealthCheckInsert {
   status: string;
   http_status: number | null;
   response_time_ms: number;
-  error_message?: string;
+  error_message: string | null;
   checked_at: string;
 }
 
@@ -83,40 +89,36 @@ function resourceExternalId(resource: CollectorResource): string {
   return resource.externalId ?? `${resource.projectSlug ?? 'global'}:${resource.resourceType}:${resource.displayName}`;
 }
 
+/** Caches the pending lookup, since one batch asks for the same id in every row at once. */
+function cachedLookup(lookup: (key: string) => Promise<string>): (key: string) => Promise<string> {
+  const ids = new Map<string, Promise<string>>();
+
+  return (key) => {
+    const cached = ids.get(key);
+
+    if (cached) {
+      return cached;
+    }
+
+    const id = lookup(key).catch((error: unknown) => {
+      ids.delete(key);
+      throw error;
+    });
+    ids.set(key, id);
+    return id;
+  };
+}
+
 export function createSupabaseCollectorRunRecorder(client: SupabaseCollectorRunClient): CollectorRunRecorder {
-  const providerIds = new Map<string, string>();
-  const projectIds = new Map<string, string>();
-
-  async function providerId(provider: string): Promise<string> {
-    const cached = providerIds.get(provider);
-
-    if (cached) {
-      return cached;
-    }
-
-    const id = await client.getProviderId(provider);
-    providerIds.set(provider, id);
-    return id;
-  }
-
-  async function projectId(projectSlug: string): Promise<string> {
-    const cached = projectIds.get(projectSlug);
-
-    if (cached) {
-      return cached;
-    }
-
-    const id = await client.getProjectId(projectSlug);
-    projectIds.set(projectSlug, id);
-    return id;
-  }
+  const providerId = cachedLookup(client.getProviderId);
+  const projectId = cachedLookup(client.getProjectId);
 
   async function nullableProjectId(projectSlug: string | undefined): Promise<string | null> {
     return projectSlug ? projectId(projectSlug) : null;
   }
 
   async function resourceRows(resources: CollectorResource[], seenAt: string): Promise<ResourceUpsert[]> {
-    return Promise.all(
+    const rows = await Promise.all(
       resources.map(async (resource) => ({
         project_id: await nullableProjectId(resource.projectSlug),
         provider_id: await providerId(resource.provider),
@@ -126,6 +128,11 @@ export function createSupabaseCollectorRunRecorder(client: SupabaseCollectorRunC
         metadata: resource.metadata ?? {},
         last_seen_at: seenAt,
       })),
+    );
+
+    // Postgres rejects an upsert that names one row twice, as when an RPC reports two metrics of one table.
+    return Array.from(
+      new Map(rows.map((row) => [JSON.stringify([row.project_id, row.provider_id, row.resource_type, row.external_id]), row])).values(),
     );
   }
 
@@ -167,7 +174,8 @@ export function createSupabaseCollectorRunRecorder(client: SupabaseCollectorRunC
         status: check.status,
         http_status: check.httpStatus,
         response_time_ms: check.responseTimeMs,
-        error_message: check.errorMessage,
+        // Never undefined: PostgREST rejects a bulk insert whose rows have different keys.
+        error_message: check.errorMessage ?? null,
         checked_at: check.checkedAt,
       })),
     );
@@ -187,21 +195,26 @@ export function createSupabaseCollectorRunRecorder(client: SupabaseCollectorRunC
 
   return {
     recordCollectorResult: async (result) => {
-      const record = buildCollectorRunRecord(result);
-
       await client.upsertResources(await resourceRows(result.resources, result.finishedAt));
       await client.insertMetricSnapshots(await metricRows(result.metrics));
       await client.insertCostSnapshots(await costRows(result.costs));
       await client.insertHealthChecks(await healthRows(result.healthChecks));
       await client.upsertDailyMetrics(await dailyMetricRows(result.dailyMetrics ?? []));
       await client.insertCollectorRun({
-        provider_id: await providerId(record.provider),
-        started_at: record.startedAt,
-        finished_at: record.finishedAt,
-        status: record.status,
-        summary: record.summary,
-        error_message: record.errorMessage,
-        metadata: record.metadata,
+        provider_id: await providerId(result.provider),
+        started_at: result.startedAt,
+        finished_at: result.finishedAt,
+        status: result.status,
+        summary: result.summary,
+        error_message: result.errors[0]?.message ?? null,
+        metadata: {
+          ...(result.adapterKey ? { adapterKey: result.adapterKey } : {}),
+          resources: result.resources.length,
+          metrics: result.metrics.length,
+          costs: result.costs.length,
+          healthChecks: result.healthChecks.length,
+          errors: result.errors,
+        },
       });
     },
   };

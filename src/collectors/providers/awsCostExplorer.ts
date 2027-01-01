@@ -69,30 +69,25 @@ function parseAmount(metrics: CostExplorerMetrics | undefined): number | null {
   return Number.isFinite(parsed) ? parsed : null;
 }
 
-function buildCostRows(
+function buildCostRow(
   group: CostExplorerGroup,
   period: { start: string; end: string },
   collectedAt: string,
   metricPeriod: 'current' | 'last_month',
-): CollectorCost[] {
-  const serviceName = group.Keys[0] ?? 'Unknown AWS Service';
-  const amountUsd = parseAmount(group.Metrics);
-
-  return [
-    {
-      provider: 'aws',
-      serviceName,
-      periodStart: period.start,
-      periodEnd: period.end,
-      amountUsd,
-      metadata: {
-        source: 'cost_explorer',
-        unit: group.Metrics?.UnblendedCost?.Unit ?? 'USD',
-        period: metricPeriod,
-      },
-      collectedAt,
+): CollectorCost {
+  return {
+    provider: 'aws',
+    serviceName: group.Keys[0] ?? 'Unknown AWS Service',
+    periodStart: period.start,
+    periodEnd: period.end,
+    amountUsd: parseAmount(group.Metrics),
+    metadata: {
+      source: 'cost_explorer',
+      unit: group.Metrics?.UnblendedCost?.Unit ?? 'USD',
+      period: metricPeriod,
     },
-  ];
+    collectedAt,
+  };
 }
 
 /** Both billing months come from one request, since Cost Explorer charges for each. */
@@ -112,7 +107,7 @@ async function collectMonthlyCosts(
     (response.ResultsByTime ?? [])
       .filter((result) => result.TimePeriod?.Start === period.start)
       .flatMap((result) => result.Groups ?? [])
-      .flatMap((group) => buildCostRows(group, period, collectedAt, metricPeriod));
+      .map((group) => buildCostRow(group, period, collectedAt, metricPeriod));
 
   return { costs: rows(current, 'current'), lastMonthCosts: rows(lastMonth, 'last_month') };
 }

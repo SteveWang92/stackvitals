@@ -45,12 +45,12 @@ describe('collectResendDomainHealth', () => {
     expect(result.errors).toHaveLength(0);
   });
 
-  it('marks unverified domains as warning signals', async () => {
+  it.each(['pending', 'not_started'])('marks a %s domain as a warning signal', async (status) => {
     const result = await collectResendDomainHealth([{ projectSlug: 'todo_app', domain: 'mail.example.test' }], {
       client: createClient({
         domain: {
           domain: 'mail.example.test',
-          status: 'pending',
+          status,
         },
       }),
     });

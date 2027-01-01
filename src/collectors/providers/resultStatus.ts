@@ -1,6 +1,6 @@
 import type { CollectorAdapterResult, CollectorMetric } from '../types';
 
-// Shared status derivation for metric-based adapters (Cloudflare, GitHub Actions):
+// Shared status derivation for metric-based adapters:
 // skipped when nothing ran, failed when every metric failed or only errors were
 // recorded, partial_success on any error/failure/warning, success otherwise.
 export function deriveResultStatus(metrics: CollectorMetric[], errors: CollectorAdapterResult['errors']): CollectorAdapterResult['status'] {
@@ -8,11 +8,8 @@ export function deriveResultStatus(metrics: CollectorMetric[], errors: Collector
     return 'skipped';
   }
 
-  if (metrics.length === 0 && errors.length > 0) {
-    return 'failed';
-  }
-
-  if (metrics.length > 0 && metrics.every((item) => item.status === 'failed')) {
+  // Also true when there are errors and no metrics at all.
+  if (metrics.every((item) => item.status === 'failed')) {
     return 'failed';
   }
 

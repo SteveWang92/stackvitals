@@ -1,7 +1,11 @@
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
   configuredProjectInventory,
   isAwsCostExplorerEnabled,
+  readCollectorConfig,
   resolveEnvPlaceholders,
   type CollectorConfig,
 } from '../../collectors/config';
@@ -118,5 +122,33 @@ describe('configuredProjectInventory', () => {
       },
       { slug: 'server', name: 'Server', publicUrl: null, providers: ['aws'] },
     ]);
+  });
+});
+
+describe('readCollectorConfig', () => {
+  it('resolves project details in the inventory but keeps providers whose secret is blank', async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'stackvitals-config-'));
+    const path = join(directory, 'config.json');
+
+    try {
+      const project = {
+        slug: 'app',
+        name: 'App',
+        publicUrl: '${APP_URL}',
+        resources: {
+          supabaseProjectRef: 'ref',
+          supabaseAggregateRpcName: 'collect',
+          supabaseUrl: 'https://ref.example',
+          supabaseServiceRoleKey: '${APP_KEY}',
+        },
+      };
+      await writeFile(path, JSON.stringify({ projects: [project] }));
+
+      const { inventory } = await readCollectorConfig(path, { APP_URL: 'https://app.example', APP_KEY: '' });
+
+      expect(inventory).toEqual([{ slug: 'app', name: 'App', publicUrl: 'https://app.example', providers: ['http', 'supabase'] }]);
+    } finally {
+      await rm(directory, { recursive: true });
+    }
   });
 });

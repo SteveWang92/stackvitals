@@ -67,8 +67,8 @@ describe('createSupabaseCollectorRunRecorder', () => {
 
     await recorder.recordCollectorResult(result);
 
-    expect(client.getProviderId).toHaveBeenCalledWith('http');
-    expect(client.getProjectId).toHaveBeenCalledWith('acme_site');
+    expect(client.getProviderId).toHaveBeenCalledExactlyOnceWith('http');
+    expect(client.getProjectId).toHaveBeenCalledExactlyOnceWith('acme_site');
     expect(client.upsertResources).toHaveBeenCalledWith([
       {
         project_id: 'project-acme-site-id',
@@ -98,7 +98,7 @@ describe('createSupabaseCollectorRunRecorder', () => {
         status: 'healthy',
         http_status: 200,
         response_time_ms: 181,
-        error_message: undefined,
+        error_message: null,
         checked_at: '2026-06-27T00:00:01.000Z',
       },
     ]);
@@ -126,6 +126,31 @@ describe('createSupabaseCollectorRunRecorder', () => {
         errors: [],
       },
     });
+  });
+
+  it('writes a resource reported twice only once', async () => {
+    const client = createClient();
+
+    await createSupabaseCollectorRunRecorder(client).recordCollectorResult({
+      ...result,
+      resources: [...result.resources, ...result.resources],
+    });
+
+    expect(client.upsertResources).toHaveBeenCalledWith([expect.objectContaining({ resource_type: 'public_endpoint' })]);
+  });
+
+  it('stores the first error message on the run', async () => {
+    const client = createClient();
+    const errors = [{ projectSlug: 'acme_site', message: 'Health check failed', retryable: true }];
+
+    await createSupabaseCollectorRunRecorder(client).recordCollectorResult({ ...result, adapterKey: 'example', errors });
+
+    expect(client.insertCollectorRun).toHaveBeenCalledWith(
+      expect.objectContaining({
+        error_message: 'Health check failed',
+        metadata: expect.objectContaining({ adapterKey: 'example', errors }),
+      }),
+    );
   });
 
   it('throws when a normalized write fails', async () => {

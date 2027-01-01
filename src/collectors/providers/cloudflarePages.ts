@@ -80,6 +80,7 @@ export async function collectCloudflarePages(
             metricValue: 1,
             status,
             metadata: {
+              projectName: target.projectName,
               deploymentId: deployment.id,
               url: deployment.url,
               stageName: deployment.latestStage.name,
@@ -96,7 +97,7 @@ export async function collectCloudflarePages(
             metricKey: 'cloudflare_pages_deploy_status',
             metricValue: undefined,
             status: 'unknown',
-            metadata: { reason: 'no_production_deployments' },
+            metadata: { projectName: target.projectName, reason: 'no_production_deployments' },
             collectedAt,
           });
         }
@@ -109,7 +110,7 @@ export async function collectCloudflarePages(
           metricKey: 'cloudflare_pages_deploy_status',
           metricValue: 0,
           status: 'failed',
-          metadata: {},
+          metadata: { projectName: target.projectName },
           collectedAt,
         });
         errors.push({

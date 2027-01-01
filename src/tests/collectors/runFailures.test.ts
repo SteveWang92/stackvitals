@@ -65,7 +65,7 @@ describe('collectRunFailures', () => {
     expect(failures).toEqual([]);
   });
 
-  it('collects adapter errors, failed metrics, and failed health checks', () => {
+  it('collects adapter errors and failed metrics, and a failed health check once', () => {
     const failures = collectRunFailures(
       summary([
         result({
@@ -87,6 +87,16 @@ describe('collectRunFailures', () => {
           ],
         }),
         result({
+          errors: [{ projectSlug: 'demo', message: 'HTTP health check failed with status 503.', retryable: true }],
+          metrics: [
+            {
+              provider: 'http',
+              projectSlug: 'demo',
+              metricKey: 'http_response_time_ms',
+              status: 'failed',
+              collectedAt: '2026-07-30T00:00:00.000Z',
+            },
+          ],
           healthChecks: [
             {
               projectSlug: 'demo',
@@ -104,7 +114,7 @@ describe('collectRunFailures', () => {
     expect(failures).toEqual([
       { provider: 'resend', projectSlug: 'demo', kind: 'error', detail: 'Resend API request failed with 401' },
       { provider: 'amplify', projectSlug: 'demo', kind: 'metric', detail: 'amplify_branch_available reported failed.' },
-      { provider: 'http', projectSlug: 'demo', kind: 'health_check', detail: 'https://demo.example returned 503.' },
+      { provider: 'http', projectSlug: 'demo', kind: 'error', detail: 'HTTP health check failed with status 503.' },
     ]);
   });
 
@@ -130,40 +140,16 @@ describe('collectRunFailures', () => {
 
     expect(failures).toEqual([{ provider: 'github', projectSlug: 'other', kind: 'error', detail: 'GitHub API request failed with 404' }]);
   });
-
-  it('prefers a health check error message over the synthesised detail', () => {
-    const failures = collectRunFailures(
-      summary([
-        result({
-          healthChecks: [
-            {
-              projectSlug: 'demo',
-              url: 'https://demo.example',
-              status: 'failed',
-              httpStatus: null,
-              responseTimeMs: 0,
-              checkedAt: '2026-07-30T00:00:00.000Z',
-              errorMessage: 'getaddrinfo ENOTFOUND demo.example',
-            },
-          ],
-        }),
-      ]),
-    );
-
-    expect(failures[0]?.detail).toBe('getaddrinfo ENOTFOUND demo.example');
-  });
 });
 
 describe('formatRunFailures', () => {
   it('lists each failure with its provider and project', () => {
     const text = formatRunFailures([
-      { provider: 'http', projectSlug: 'demo', kind: 'health_check', detail: 'down' },
+      { provider: 'http', projectSlug: 'demo', kind: 'metric', detail: 'down' },
       { provider: 'openai', kind: 'error', detail: 'no key' },
     ]);
 
-    expect(text).toBe(
-      ['Collector run reported 2 failures:', '  - [http/demo] health_check: down', '  - [openai] error: no key'].join('\n'),
-    );
+    expect(text).toBe(['Collector run reported 2 failures:', '  - [http/demo] metric: down', '  - [openai] error: no key'].join('\n'));
   });
 
   it('uses the singular for one failure', () => {

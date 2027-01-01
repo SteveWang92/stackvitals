@@ -23,7 +23,8 @@ export interface ResendTarget {
 
 export interface ResendDomainStatus {
   domain: string;
-  status: 'verified' | 'pending' | 'failed' | 'unknown';
+  // Resend's own value, such as 'verified', 'pending', 'not_started' or 'temporary_failure'.
+  status: string;
   region?: string;
 }
 
@@ -35,16 +36,12 @@ export interface ResendOptions {
   client: ResendClient;
 }
 
-function domainStatusLevel(status: ResendDomainStatus['status']): StatusLevel {
+function domainStatusLevel(status: string): StatusLevel {
   if (status === 'verified') {
     return 'healthy';
   }
 
-  if (status === 'pending' || status === 'unknown') {
-    return 'warning';
-  }
-
-  return 'failed';
+  return status === 'failed' || status === 'partially_failed' ? 'failed' : 'warning';
 }
 
 export async function collectResendDomainHealth(targets: ResendTarget[], options: ResendOptions): Promise<CollectorAdapterResult> {

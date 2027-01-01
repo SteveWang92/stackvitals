@@ -52,7 +52,7 @@ export interface GitHubActionsOptions {
 interface TargetCollection {
   target: GitHubActionsTarget;
   runs: GitHubWorkflowRun[];
-  // undefined: no deploy workflow configured; null: configured but not found.
+  // undefined: no deploy workflow configured, or its runs could not be read; null: configured but not found.
   deployRuns?: GitHubWorkflowRun[] | null;
 }
 
@@ -323,7 +323,7 @@ export async function collectGitHubActionsUsage(
               });
             }
           } catch (deployError) {
-            deployRuns = null;
+            // Left undefined: a failed request says nothing about the deployment itself.
             errors.push({
               projectSlug: target.projectSlug,
               message: getErrorMessage(deployError, `Deploy workflow "${target.deployWorkflow}" collection failed`),

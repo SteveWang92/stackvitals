@@ -59,12 +59,8 @@ export function parseRetentionDays(raw: string | undefined): number {
   return parsed;
 }
 
-export function retentionCutoff(retentionDays: number, now: Date = new Date()): string {
-  return new Date(now.getTime() - retentionDays * 24 * 60 * 60 * 1000).toISOString();
-}
-
 export async function pruneSnapshots(client: SnapshotPruneClient, options: { retentionDays: number; now?: Date }): Promise<PruneResult[]> {
-  const cutoff = retentionCutoff(options.retentionDays, options.now);
+  const cutoff = new Date((options.now ?? new Date()).getTime() - options.retentionDays * 86_400_000).toISOString();
   const results: PruneResult[] = [];
 
   for (const { table, timestampColumn } of PRUNABLE_TABLES) {

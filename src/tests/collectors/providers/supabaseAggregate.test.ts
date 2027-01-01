@@ -91,6 +91,14 @@ describe('collectSupabaseAggregateStatus', () => {
     expect(result.errors).toHaveLength(0);
   });
 
+  it('does not let a status word it does not know pass as healthy', async () => {
+    const result = await collectSupabaseAggregateStatus([{ projectSlug: 'todo_app', projectRef: 'project-ref', rpcName: 'collect' }], {
+      client: createClient([{ metric_key: 'todo_app_queue', metric_value: 1, status: 'error' }]),
+    });
+
+    expect(result.metrics[0].status).toBe('warning');
+  });
+
   it('turns empty aggregate results into a warning metric', async () => {
     const result = await collectSupabaseAggregateStatus(
       [{ projectSlug: 'todo_app', projectRef: 'project-ref', rpcName: 'collect_todo_app_status' }],

@@ -4,7 +4,7 @@ import type { ProviderKey } from '../types';
 export interface RunFailure {
   provider: ProviderKey;
   projectSlug?: string;
-  kind: 'error' | 'metric' | 'health_check';
+  kind: 'error' | 'metric';
   detail: string;
 }
 
@@ -25,6 +25,9 @@ export interface RunFailure {
  * not trigger, such as Dependabot pull request checks, therefore surface only on the
  * dashboard. An adapter error from the GitHub collector is a collection failure and still
  * fails the run.
+ *
+ * The HTTP adapter reports each failed check as an error, a metric and a health check, so only
+ * its error is counted.
  */
 export function collectRunFailures(summary: CollectorRunSummary): RunFailure[] {
   return summary.results.flatMap((result) => [
@@ -35,20 +38,12 @@ export function collectRunFailures(summary: CollectorRunSummary): RunFailure[] {
       detail: error.message,
     })),
     ...result.metrics
-      .filter((metric) => metric.status === 'failed' && result.provider !== 'github')
+      .filter((metric) => metric.status === 'failed' && result.provider !== 'github' && result.provider !== 'http')
       .map<RunFailure>((metric) => ({
         provider: result.provider,
         projectSlug: metric.projectSlug,
         kind: 'metric',
         detail: `${metric.metricKey} reported failed.`,
-      })),
-    ...result.healthChecks
-      .filter((check) => check.status === 'failed')
-      .map<RunFailure>((check) => ({
-        provider: result.provider,
-        projectSlug: check.projectSlug,
-        kind: 'health_check',
-        detail: check.errorMessage ?? `${check.url} returned ${check.httpStatus ?? 'no HTTP status'}.`,
       })),
   ]);
 }

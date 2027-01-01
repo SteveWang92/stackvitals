@@ -196,8 +196,8 @@ export async function readRawCollectorConfig(path: string): Promise<CollectorCon
 }
 
 /**
- * The inventory is derived from the config as written, before placeholders resolve, so a
- * blank secret only skips its adapter for one run and never deletes that provider's stored data.
+ * The inventory's providers are derived from the config as written, before placeholders resolve, so
+ * a blank secret only skips its adapter for one run and never deletes that provider's stored data.
  */
 export async function readCollectorConfig(
   path: string,
@@ -211,7 +211,13 @@ export async function readCollectorConfig(
     throw new Error(`openAi.usageLookbackDays must be at most ${MAX_OPENAI_LOOKBACK_DAYS} in ${path}, got ${openAiLookbackDays}.`);
   }
 
-  return { config, inventory: configuredProjectInventory(parsed) };
+  const inventory = configuredProjectInventory(parsed).map((project, index) => {
+    const { slug, name, publicUrl } = config.projects[index];
+
+    return { ...project, slug, name, publicUrl: publicUrl || null };
+  });
+
+  return { config, inventory };
 }
 
 export function getArgValue(args: string[], name: string): string | null {

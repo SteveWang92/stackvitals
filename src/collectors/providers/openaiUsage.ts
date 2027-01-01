@@ -68,50 +68,33 @@ interface CostAccumulator {
 
 type OpenAiMetricPeriod = 'current' | 'last_month';
 
-function periodDates(start: number, end: number): { startDate: string; endDate: string } {
+interface UsagePeriod {
+  start: number;
+  end: number;
+  startDate: string;
+  endDate: string;
+}
+
+function usagePeriodBetween(start: number, end: number): UsagePeriod {
   return {
+    start,
+    end,
     startDate: new Date(start * 1000).toISOString().slice(0, 10),
     endDate: new Date(end * 1000).toISOString().slice(0, 10),
   };
 }
 
-function getUsagePeriod(options: OpenAiUsageOptions): { start: number; end: number; startDate: string; endDate: string } {
+function getPeriods(options: OpenAiUsageOptions): { usage: UsagePeriod; cost: UsagePeriod; lastMonth: UsagePeriod } {
   const now = options.now ?? new Date();
   const lookbackDays = Math.max(1, Math.floor(options.lookbackDays ?? 30));
   const end = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1) / 1000;
-  const start = end - lookbackDays * 24 * 60 * 60;
-  const dates = periodDates(start, end);
+  const monthStart = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1) / 1000;
+  const lastMonthStart = Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 1, 1) / 1000;
 
   return {
-    start,
-    end,
-    ...dates,
-  };
-}
-
-function getCostPeriod(options: OpenAiUsageOptions): { start: number; end: number; startDate: string; endDate: string } {
-  const now = options.now ?? new Date();
-  const start = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1) / 1000;
-  const end = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1) / 1000;
-  const dates = periodDates(start, end);
-
-  return {
-    start,
-    end,
-    ...dates,
-  };
-}
-
-function getLastMonthPeriod(options: OpenAiUsageOptions): { start: number; end: number; startDate: string; endDate: string } {
-  const now = options.now ?? new Date();
-  const start = Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 1, 1) / 1000;
-  const end = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1) / 1000;
-  const dates = periodDates(start, end);
-
-  return {
-    start,
-    end,
-    ...dates,
+    usage: usagePeriodBetween(end - lookbackDays * 24 * 60 * 60, end),
+    cost: usagePeriodBetween(monthStart, end),
+    lastMonth: usagePeriodBetween(lastMonthStart, monthStart),
   };
 }
 
@@ -341,14 +324,10 @@ function costRows(
 }
 
 function costMetric(costs: CollectorCost[], collectedAt: string, metricKey: string, period: OpenAiMetricPeriod): CollectorMetric {
-  const total = costs.reduce((sum, cost) => {
-    return sum + (typeof cost.amountUsd === 'number' && Number.isFinite(cost.amountUsd) ? cost.amountUsd : 0);
-  }, 0);
-
   return {
     provider: 'openai',
     metricKey,
-    metricValue: total,
+    metricValue: costs.reduce((sum, cost) => sum + (cost.amountUsd ?? 0), 0),
     status: costs.some((cost) => cost.amountUsd === null) ? 'warning' : 'healthy',
     metadata: {
       period,
@@ -361,9 +340,7 @@ function costMetric(costs: CollectorCost[], collectedAt: string, metricKey: stri
 export async function collectOpenAiUsage(options: OpenAiUsageOptions): Promise<CollectorAdapterResult> {
   const startedAt = new Date().toISOString();
   const collectedAt = new Date().toISOString();
-  const usagePeriod = getUsagePeriod(options);
-  const costPeriod = getCostPeriod(options);
-  const lastMonthPeriod = getLastMonthPeriod(options);
+  const { usage: usagePeriod, cost: costPeriod, lastMonth: lastMonthPeriod } = getPeriods(options);
 
   try {
     const recentStart = Math.min(lastMonthPeriod.start, usagePeriod.start);

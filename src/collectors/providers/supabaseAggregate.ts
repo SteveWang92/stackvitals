@@ -12,7 +12,7 @@ export interface SupabaseAggregateTarget {
 export interface SupabaseAggregateRow {
   metric_key: string;
   metric_value: number | null;
-  status?: StatusLevel;
+  status?: string | null;
   resource_type?: string;
   resource_name?: string;
   metadata?: Record<string, unknown>;
@@ -38,8 +38,15 @@ function aggregateAdapterKey(targets: SupabaseAggregateTarget[]): string {
   return ['supabase_aggregate', ...targets.map((target) => target.projectSlug)].join(':');
 }
 
+const statusLevels: StatusLevel[] = ['healthy', 'warning', 'failed', 'unknown'];
+
 function rowStatus(row: SupabaseAggregateRow): StatusLevel {
-  return row.status ?? (row.metric_value === null ? 'warning' : 'healthy');
+  if (!row.status) {
+    return row.metric_value === null ? 'warning' : 'healthy';
+  }
+
+  // The RPC belongs to the watched app, so its wording is not guaranteed to be one of ours.
+  return statusLevels.find((level) => level === row.status) ?? 'warning';
 }
 
 export async function collectSupabaseAggregateStatus(

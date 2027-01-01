@@ -164,15 +164,14 @@ export function createLiveCloudflareClient(apiToken: string, accountId?: string)
       }
 
       const zone = normalizeZone(zoneResponse);
-      const dnsRecords = (await request<CloudflareDnsRecordResponse[]>(`/zones/${encodeURIComponent(zone.id)}/dns_records?per_page=100`))
+      const dnsRecords = (await request<CloudflareDnsRecordResponse[]>(`/zones/${encodeURIComponent(zone.id)}/dns_records?per_page=5000`))
         .map(normalizeRecord)
         .filter((record): record is CloudflareDnsRecord => Boolean(record));
       const registrarDomain = accountId
-        ? normalizeRegistrarDomain(
-            await request<CloudflareRegistrarDomainResponse>(
-              `/accounts/${encodeURIComponent(accountId)}/registrar/domains/${encodeURIComponent(domain)}`,
-            ),
-          )
+        ? // Best-effort: a token without registrar access, or a domain registered elsewhere, still has a zone to report.
+          await request<CloudflareRegistrarDomainResponse>(
+            `/accounts/${encodeURIComponent(accountId)}/registrar/domains/${encodeURIComponent(domain)}`,
+          ).then(normalizeRegistrarDomain, () => null)
         : null;
 
       return {
@@ -190,7 +189,7 @@ export function createLiveCloudflarePagesClient(apiToken: string, accountId: str
   return {
     getLatestProductionDeployment: async (projectName) => {
       const deployments = await request<CloudflarePagesDeploymentResponse[]>(
-        `/accounts/${encodeURIComponent(accountId)}/pages/projects/${encodeURIComponent(projectName)}/deployments?environment=production&per_page=1`,
+        `/accounts/${encodeURIComponent(accountId)}/pages/projects/${encodeURIComponent(projectName)}/deployments?env=production&per_page=1`,
       );
 
       if (deployments.length === 0) {

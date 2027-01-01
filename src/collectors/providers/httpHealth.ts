@@ -1,7 +1,8 @@
 import type { ProjectSlug, StatusLevel } from '../../types';
 import type { CollectorConfig } from '../config';
-import type { CollectorAdapterResult, CollectorHealthCheck, ProviderAdapter } from '../types';
+import type { CollectorAdapterResult, CollectorHealthCheck, CollectorMetric, ProviderAdapter } from '../types';
 import { getErrorMessage } from '../errorMessage';
+import { deriveResultStatus } from './resultStatus';
 
 export interface HttpHealthTarget {
   projectSlug: ProjectSlug;
@@ -20,7 +21,7 @@ export function httpHealthTargets(config: CollectorConfig): HttpHealthTarget[] {
     .filter((project) => project.resources?.healthCheckUrl || project.publicUrl)
     .map((project) => ({
       projectSlug: project.slug,
-      url: project.resources?.healthCheckUrl ?? project.publicUrl!,
+      url: project.resources?.healthCheckUrl || project.publicUrl!,
       followRedirects: project.resources?.healthCheckFollowRedirects,
     }));
 }
@@ -35,22 +36,6 @@ function statusFromHttpStatus(httpStatus: number): StatusLevel {
   }
 
   return 'failed';
-}
-
-function resultStatusFromChecks(checks: CollectorHealthCheck[]): CollectorAdapterResult['status'] {
-  if (checks.length === 0) {
-    return 'skipped';
-  }
-
-  if (checks.every((check) => check.status === 'healthy')) {
-    return 'success';
-  }
-
-  if (checks.every((check) => check.status === 'failed')) {
-    return 'failed';
-  }
-
-  return 'partial_success';
 }
 
 async function checkTarget(target: HttpHealthTarget, options: HttpHealthOptions): Promise<CollectorHealthCheck> {
@@ -99,11 +84,27 @@ export async function collectHttpHealth(targets: HttpHealthTarget[], options: Ht
   const healthChecks = await Promise.all(targets.map((target) => checkTarget(target, options)));
   const failedChecks = healthChecks.filter((check) => check.status === 'failed');
   const healthyChecks = healthChecks.filter((check) => check.status === 'healthy');
-  const status = resultStatusFromChecks(healthChecks);
+  const metrics = healthChecks.map<CollectorMetric>((check) => ({
+    projectSlug: check.projectSlug,
+    provider: 'http',
+    metricKey: 'http_response_time_ms',
+    metricValue: check.responseTimeMs,
+    status: check.status,
+    metadata: {
+      url: check.url,
+      httpStatus: check.httpStatus,
+    },
+    collectedAt: check.checkedAt,
+  }));
+  const errors = failedChecks.map((check) => ({
+    projectSlug: check.projectSlug,
+    message: check.errorMessage ?? `HTTP health check failed with status ${check.httpStatus ?? 'unknown'}.`,
+    retryable: true,
+  }));
 
   return {
     provider: 'http',
-    status,
+    status: deriveResultStatus(metrics, errors),
     startedAt,
     finishedAt: new Date().toISOString(),
     summary:
@@ -111,25 +112,10 @@ export async function collectHttpHealth(targets: HttpHealthTarget[], options: Ht
         ? 'No HTTP health targets configured.'
         : `${healthyChecks.length}/${healthChecks.length} HTTP health checks passed.`,
     resources: [],
-    metrics: healthChecks.map((check) => ({
-      projectSlug: check.projectSlug,
-      provider: 'http',
-      metricKey: 'http_response_time_ms',
-      metricValue: check.responseTimeMs,
-      status: check.status,
-      metadata: {
-        url: check.url,
-        httpStatus: check.httpStatus,
-      },
-      collectedAt: check.checkedAt,
-    })),
+    metrics,
     costs: [],
     healthChecks,
-    errors: failedChecks.map((check) => ({
-      projectSlug: check.projectSlug,
-      message: check.errorMessage ?? `HTTP health check failed with status ${check.httpStatus ?? 'unknown'}.`,
-      retryable: true,
-    })),
+    errors,
   };
 }
 

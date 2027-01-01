@@ -448,6 +448,20 @@ describe('collectGitHubActionsUsage', () => {
     ]);
   });
 
+  it('does not call a deployment failed when its runs cannot be read', async () => {
+    const client = createClient({
+      listWorkflowRunsForWorkflow: vi.fn().mockRejectedValue(new Error('GitHub API request failed with 502')),
+    });
+
+    const result = await collectGitHubActionsUsage(
+      [{ projectSlug: 'docs_site', owner: 'example', repo: 'docs-site', deployWorkflow: 'deploy-site.yml' }],
+      { client },
+    );
+
+    expect(result.metrics.map((item) => item.metricKey)).not.toContain('github_actions_deploy_status');
+    expect(result.errors).toEqual([{ projectSlug: 'docs_site', message: 'GitHub API request failed with 502', retryable: true }]);
+  });
+
   it('does not fetch or report deploy status without a configured deploy workflow', async () => {
     const client = createClient();
 

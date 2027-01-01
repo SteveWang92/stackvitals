@@ -1,9 +1,8 @@
-import type { ResendClient, ResendDomainStatus } from '../providers/resend';
+import type { ResendClient } from '../providers/resend';
 
 interface ResendDomainResponse {
-  id?: string;
   name?: string;
-  status?: ResendDomainStatus['status'];
+  status?: string;
   region?: string;
 }
 
@@ -29,19 +28,19 @@ export function createLiveResendClient(apiKey: string): ResendClient {
     return JSON.parse(text) as T;
   }
 
+  // Shared by every domain, since Resend allows only a few requests a second.
+  let domainList: Promise<ResendDomainsListResponse> | undefined;
+
   async function findDomain(domain: string): Promise<ResendDomainResponse> {
-    const list = await request<ResendDomainsListResponse>('/domains');
+    domainList ??= request<ResendDomainsListResponse>('/domains?limit=100');
+    const list = await domainList;
     const matched = (list.data ?? []).find((candidate) => candidate.name?.toLowerCase() === domain.toLowerCase());
 
     if (!matched) {
       throw new Error(`Resend domain ${domain} was not found in the account.`);
     }
 
-    if (!matched.id) {
-      return matched;
-    }
-
-    return request<ResendDomainResponse>(`/domains/${matched.id}`);
+    return matched;
   }
 
   return {

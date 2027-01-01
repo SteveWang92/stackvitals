@@ -3,6 +3,7 @@ import type { SupabaseProjectHealthClient } from '../providers/supabaseProjectHe
 import type { SnapshotPruneClient } from '../stores/pruneSnapshots';
 import type { ConfiguredProjectInventory, DomainGroupConfig } from '../config';
 import type { ProviderKey } from '../../types';
+import { getErrorMessage } from '../errorMessage';
 import type {
   CostSnapshotInsert,
   CollectorRunsInsert,
@@ -27,14 +28,7 @@ function headers(authKey: string, apiKey = authKey): Record<string, string> {
   return result;
 }
 
-function secretKeyHeaders(secretKey: string): Record<string, string> {
-  return {
-    apikey: secretKey,
-    'Content-Type': 'application/json',
-  };
-}
-
-async function requestJson<T>(url: string, init: RequestInit, errorPrefix: string): Promise<T> {
+async function requestText(url: string, init: RequestInit): Promise<{ response: Response; text: string }> {
   let response = await fetch(url, init);
   let text = await response.text();
 
@@ -46,13 +40,15 @@ async function requestJson<T>(url: string, init: RequestInit, errorPrefix: strin
     text = await response.text();
   }
 
+  return { response, text };
+}
+
+async function requestJson<T>(url: string, init: RequestInit, errorPrefix: string): Promise<T> {
+  const { response, text } = await requestText(url, init);
+
   if (!response.ok) {
     const detail = text.trim() ? ` ${text.slice(0, 500)}` : '';
     throw new Error(`${errorPrefix}: ${response.status}.${detail}`);
-  }
-
-  if (response.status === 204) {
-    return undefined as T;
   }
 
   if (!text.trim()) {
@@ -86,7 +82,7 @@ function domainOwnerKey(projectSlug: string | null, domain: string): string {
 }
 
 export function createLiveSupabaseConfiguredInventoryClient(url: string, secretKey: string) {
-  const apiHeaders = secretKeyHeaders(secretKey);
+  const apiHeaders = headers(secretKey);
 
   async function deleteRows(table: string, filters: string): Promise<void> {
     await requestJson<unknown>(
@@ -231,7 +227,7 @@ export function createLiveSupabaseAggregateClient(url: string, authKey: string, 
         return {
           data: null,
           error: {
-            message: error instanceof Error ? error.message : 'Supabase RPC failed',
+            message: getErrorMessage(error, 'Supabase RPC failed'),
           },
         };
       }
@@ -246,15 +242,14 @@ export function createLiveSupabaseProjectHealthClient(secretKey: string): Supaba
       // REST service is reachable and the API key is accepted; it needs no table-level
       // grants, so it works whether the hub uses RLS-restricted tables (hosted) or a
       // from-scratch local stack where anon has no table privileges.
-      const response = await fetch(`${projectUrl}/rest/v1/`, {
+      const { response, text } = await requestText(`${projectUrl}/rest/v1/`, {
         method: 'GET',
-        headers: secretKeyHeaders(secretKey),
+        headers: headers(secretKey),
       });
-      const body = await response.text();
 
       return {
         ok: response.ok,
-        detail: response.ok ? `REST API returned ${response.status}` : `REST API returned ${response.status}: ${body.slice(0, 500)}`,
+        detail: response.ok ? `REST API returned ${response.status}` : `REST API returned ${response.status}: ${text.slice(0, 500)}`,
       };
     },
   };
@@ -271,7 +266,7 @@ export function createLiveSupabaseSnapshotPruneClient(url: string, secretKey: st
         {
           method: 'DELETE',
           headers: {
-            ...secretKeyHeaders(secretKey),
+            ...headers(secretKey),
             Prefer: 'return=representation',
           },
         },
@@ -294,7 +289,7 @@ export function createLiveSupabaseCollectorRunClient(url: string, secretKey: str
       {
         method: 'POST',
         headers: {
-          ...secretKeyHeaders(secretKey),
+          ...headers(secretKey),
           Prefer: prefer,
         },
         body: JSON.stringify(rows),
@@ -308,7 +303,7 @@ export function createLiveSupabaseCollectorRunClient(url: string, secretKey: str
       `${url}/rest/v1/${table}?select=id&${column}=eq.${encodeURIComponent(value)}`,
       {
         method: 'GET',
-        headers: secretKeyHeaders(secretKey),
+        headers: headers(secretKey),
       },
       `${table} lookup failed for ${value}`,
     );
