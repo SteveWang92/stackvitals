@@ -24,7 +24,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
       const currentSession = data.session;
 
       if (currentSession && !isAllowedDashboardEmail(currentSession.user.email)) {
-        void client.auth.signOut();
+        void client.auth.signOut({ scope: 'local' });
         setAuthMessage('This account is not allowed to view the dashboard.');
         setSession(null);
       } else {
@@ -38,7 +38,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
       data: { subscription },
     } = client.auth.onAuthStateChange((_event, nextSession) => {
       if (nextSession && !isAllowedDashboardEmail(nextSession.user.email)) {
-        void client.auth.signOut();
+        void client.auth.signOut({ scope: 'local' });
         setAuthMessage('This account is not allowed to view the dashboard.');
         setSession(null);
         return;
@@ -89,7 +89,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
     if (error) {
       setAuthMessage(error.message);
     } else if (!isAllowedDashboardEmail(data.user.email)) {
-      await client.auth.signOut();
+      await client.auth.signOut({ scope: 'local' });
       setAuthMessage('This account is not allowed to view the dashboard.');
     } else {
       setSession(data.session);
@@ -142,7 +142,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
     <>
       <div className="session-bar">
         <span>{session.user.email}</span>
-        <button className="table-action-button" type="button" onClick={() => void client.auth.signOut()}>
+        <button className="table-action-button" type="button" onClick={() => void client.auth.signOut({ scope: 'local' })}>
           <LogOut aria-hidden="true" size={14} />
           Sign out
         </button>

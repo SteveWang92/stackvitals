@@ -17,6 +17,7 @@ below as its notes.
 
 ### Changed
 
+- Signing out ends only the current browser's session, and works offline.
 - Resources no longer carry a status badge, which was always Healthy.
 - Recent Snapshots leaves out domain figures, which the Domains tab shows.
 - Costs below one cent show as <$0.01.
