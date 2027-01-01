@@ -1,11 +1,19 @@
 import { HISTORY_WINDOW_DAYS, utcDayRange } from '../services/dashboardData';
 import type { DashboardData } from '../services/dashboardData';
 import { PERIODS, periodStart } from '../lib/periods';
-import type { PeriodMetric, ProjectHistory, ProjectStatus } from '../types';
+import { providerLabel } from '../services/dashboard/rows';
+import type {
+  CollectorRunSummary,
+  CostSnapshot,
+  GitHubActionsUsageRow,
+  OpenAiUsageSummary,
+  PeriodMetric,
+  ProjectHistory,
+  ProjectStatus,
+} from '../types';
+import { jitter, splitWhole } from './demoFigures';
 
 const DEMO_PERIOD_DAYS = 400;
-/** How much of a month's bill has accrued, so the month-to-date figures agree with the charts. */
-const monthProgress = new Date().getUTCDate() / 30;
 
 function hoursAgo(hours: number): string {
   return new Date(Date.now() - hours * 60 * 60 * 1000).toISOString();
@@ -15,69 +23,79 @@ function daysFromNow(days: number): string {
   return new Date(Date.now() + days * 24 * 60 * 60 * 1000).toISOString();
 }
 
-/**
- * Deterministic jitter. The demo build feeds stackvitals.app and the committed screenshots, so
- * this must never use Math.random() — the same day must always render the same chart.
- */
-function jitter(index: number, seed: number): number {
-  const value = Math.sin(index * 12.9898 + seed * 78.233) * 43758.5453;
-
-  return value - Math.floor(value);
+/** Indexes into the 30-day window, 0 = oldest and 29 = today. */
+interface DemoDays {
+  /** Answered with a warning status, which still counts as answered. */
+  warning?: number;
+  degraded?: number;
+  down?: number;
+  gap?: number;
 }
 
 /**
- * Fictional 30-day history. `degradedDay` and `gapDay` are indexes into the window (0 = oldest)
- * so the demo can show all four uptime states — without them the strip is 30 identical green
- * cells and the feature reads as decoration.
+ * Fictional 30-day history, ending on today's reading. Between them the projects show all four
+ * uptime states — without them the strip is 30 identical green cells and the feature reads as
+ * decoration.
  */
-function demoHistory(baseMs: number, options: { degradedDay?: number; gapDay?: number } = {}): ProjectHistory {
-  const days = utcDayRange(HISTORY_WINDOW_DAYS);
+function demoHistory(baseMs: number, days: DemoDays = {}): ProjectHistory {
+  const range = utcDayRange(HISTORY_WINDOW_DAYS);
 
   return {
     windowDays: HISTORY_WINDOW_DAYS,
-    latency: days.map((day, index) => {
-      if (index === options.gapDay) {
+    latency: range.map((day, index) => {
+      if (index === days.gap || index === days.down) {
         return { day, p50Ms: null };
       }
 
-      const spread = 0.82 + jitter(index, baseMs) * 0.36;
-
-      return { day, p50Ms: Math.round(baseMs * (index === options.degradedDay ? spread * 3.4 : spread)) };
+      return { day, p50Ms: index === range.length - 1 ? baseMs : Math.round(baseMs * (0.82 + jitter(index, baseMs) * 0.36)) };
     }),
-    uptime: days.map((day, index) => {
-      if (index === options.gapDay) {
-        return { day, state: 'no-data' as const, checks: 0, failed: 0 };
+    uptime: range.map((day, index) => {
+      if (index === days.gap) {
+        return { day, state: 'no-data', checks: 0, failed: 0 };
       }
 
-      if (index === options.degradedDay) {
-        return { day, state: 'degraded' as const, checks: 2, failed: 1 };
+      if (index === days.down) {
+        return { day, state: 'down', checks: 1, failed: 1 };
       }
 
-      return { day, state: 'up' as const, checks: 1, failed: 0 };
+      if (index === days.warning) {
+        return { day, state: 'degraded', checks: 1, failed: 0 };
+      }
+
+      if (index === days.degraded) {
+        return { day, state: 'degraded', checks: 2, failed: 1 };
+      }
+
+      return { day, state: 'up', checks: 1, failed: 0 };
     }),
   };
 }
 
 /**
  * Fictional figures for each of the last 400 days, summed into periods the way the metric_periods
- * view does. `monthlyTotal` sets the scale; usage climbs over the year so the longer views have a
- * shape to read.
+ * view does. A day `valueOn` returns null for was not recorded.
  */
 function demoPeriodMetrics(
   metricKey: string,
   provider: PeriodMetric['provider'],
-  valueOn: (index: number) => number,
+  valueOn: (index: number) => number | null,
   projectSlug: string | null = null,
 ): PeriodMetric[] {
   const totals = new Map<string, PeriodMetric>();
 
   utcDayRange(DEMO_PERIOD_DAYS).forEach((day, index) => {
+    const value = valueOn(index);
+
+    if (value === null) {
+      return;
+    }
+
     for (const { id: period } of PERIODS) {
       const start = periodStart(new Date(`${day}T00:00:00Z`), period);
       const key = `${period}:${start}`;
       const total = totals.get(key) ?? { period, periodStart: start, metricKey, provider, projectSlug, value: 0, days: 0 };
 
-      total.value += valueOn(index);
+      total.value += value;
       total.days += 1;
       totals.set(key, total);
     }
@@ -91,15 +109,121 @@ function demoDaily(monthlyTotal: number, seed: number): (index: number) => numbe
   return (index) => (monthlyTotal / 30) * (0.45 + (index / DEMO_PERIOD_DAYS) * 0.55) * (0.5 + jitter(index, seed));
 }
 
-/** One check a day, with a few failures spread over the year for the uptime percentage to show. */
-function demoUptime(projectSlug: string, failedDays: number[]): PeriodMetric[] {
+/** The checks behind a project's history, preceded by a year with a few failed days of its own. */
+function demoUptime(project: ProjectStatus, earlierFailures: number[]): PeriodMetric[] {
+  const windowStart = DEMO_PERIOD_DAYS - HISTORY_WINDOW_DAYS;
+  const dayOn = (index: number) =>
+    index < windowStart ? { checks: 1, failed: earlierFailures.includes(index) ? 1 : 0 } : project.history.uptime[index - windowStart];
+  const recorded = (value: (day: { checks: number; failed: number }) => number) => (index: number) => {
+    const day = dayOn(index);
+
+    return day.checks === 0 ? null : value(day);
+  };
+
   return [
-    ...demoPeriodMetrics('http_checks', 'http', () => 1, projectSlug),
-    ...demoPeriodMetrics('http_checks_passed', 'http', (index) => (failedDays.includes(index) ? 0 : 1), projectSlug),
+    ...demoPeriodMetrics(
+      'http_checks',
+      'http',
+      recorded((day) => day.checks),
+      project.slug,
+    ),
+    ...demoPeriodMetrics(
+      'http_checks_passed',
+      'http',
+      recorded((day) => day.checks - day.failed),
+      project.slug,
+    ),
   ];
 }
 
-const acmeSite: ProjectStatus = {
+/** What the charts show for one month, so the cost table adds up to the same figures. */
+function monthTotal(metrics: PeriodMetric[], provider: PeriodMetric['provider'], metricKey: string, offset: number): number {
+  const start = periodStart(new Date(), 'month', offset);
+
+  return metrics.find(
+    (metric) => metric.period === 'month' && metric.periodStart === start && metric.provider === provider && metric.metricKey === metricKey,
+  )!.value;
+}
+
+/** Splits a provider's month to date over its bill lines. */
+function demoCosts(
+  provider: CostSnapshot['provider'],
+  monthToDateUsd: number,
+  lines: Array<[serviceName: string, share: number]>,
+): CostSnapshot[] {
+  const shares = lines.reduce((total, [, share]) => total + share, 0);
+
+  return lines.map(([serviceName, share]) => ({ provider, serviceName, monthToDateUsd: (monthToDateUsd * share) / shares }));
+}
+
+/** Splits the month's tokens and requests over the API keys and models. */
+function demoUsageRows(tokens: number, requests: number): OpenAiUsageSummary['rows'] {
+  const shares = [
+    { apiKeyLabel: 'acme-site-prod', model: 'gpt-4o-mini', input: 486, output: 118, cachedOfInput: 0.42, requests: 1_012 },
+    { apiKeyLabel: 'acme-site-prod', model: 'gpt-4o', input: 96, output: 31, cachedOfInput: 0.43, requests: 214 },
+    { apiKeyLabel: 'todo-app-prod', model: 'gpt-4o-mini', input: 301, output: 84, cachedOfInput: 0.22, requests: 486 },
+    { apiKeyLabel: 'experiments', model: 'o4-mini', input: 122, output: 45, cachedOfInput: 0, requests: 130 },
+  ];
+  const tokenParts = splitWhole(
+    tokens,
+    shares.flatMap((share) => [share.input, share.output]),
+  );
+  const requestParts = splitWhole(
+    requests,
+    shares.map((share) => share.requests),
+  );
+
+  return shares.map(({ apiKeyLabel, model, cachedOfInput }, index) => ({
+    apiKeyLabel,
+    model,
+    inputTokens: tokenParts[index * 2],
+    outputTokens: tokenParts[index * 2 + 1],
+    cachedInputTokens: Math.round(tokenParts[index * 2] * cachedOfInput),
+    requests: requestParts[index],
+  }));
+}
+
+function demoRun(
+  provider: CollectorRunSummary['provider'],
+  durationMs: number,
+  summary: string,
+  overrides: Partial<CollectorRunSummary> = {},
+): CollectorRunSummary {
+  return {
+    provider,
+    providerLabel: providerLabel(provider),
+    status: 'success',
+    summary,
+    errorMessage: null,
+    startedAt: hoursAgo(3),
+    finishedAt: hoursAgo(3),
+    lastSyncedAt: hoursAgo(3),
+    durationMs,
+    affectedProjects: [],
+    ...overrides,
+  };
+}
+
+function demoWorkflow(
+  projectSlug: string,
+  projectName: string,
+  latestRun: string,
+  counts: Pick<GitHubActionsUsageRow, 'recentRuns' | 'recentFailures' | 'scheduledRuns' | 'scheduledFailures' | 'status'> & {
+    durationSeconds: number;
+  },
+): GitHubActionsUsageRow {
+  return {
+    projectSlug,
+    projectName,
+    repository: `acme-labs/${projectSlug.replace('_', '-')}`,
+    latestRun,
+    runtimeMinutes: counts.durationSeconds / 60,
+    lastSync: hoursAgo(3),
+    ...counts,
+  };
+}
+
+const acmeSite = (): ProjectStatus => ({
   slug: 'acme_site',
   name: 'Acme Site',
   publicUrl: 'https://acme.example.dev',
@@ -134,11 +258,19 @@ const acmeSite: ProjectStatus = {
       freshness: 'fresh',
     },
     {
-      provider: 'http',
-      label: 'HTTP Health',
+      provider: 'github',
+      label: providerLabel('github'),
       status: 'healthy',
-      detail: 'Public URL returned 200 in 184 ms.',
-      lastSync: hoursAgo(1),
+      detail: 'CI passing on main.',
+      lastSync: hoursAgo(3),
+      freshness: 'fresh',
+    },
+    {
+      provider: 'http',
+      label: providerLabel('http'),
+      status: 'healthy',
+      detail: '200 in 184 ms',
+      lastSync: hoursAgo(3),
       freshness: 'fresh',
     },
   ],
@@ -160,14 +292,14 @@ const acmeSite: ProjectStatus = {
   ],
   recentSnapshots: [
     { label: 'Deploy status', provider: 'amplify', status: 'healthy', value: 'SUCCEED (build #214)', collectedAt: hoursAgo(3) },
-    { label: 'HTTP latency', provider: 'http', status: 'healthy', value: '184 ms', collectedAt: hoursAgo(1) },
+    { label: 'HTTP latency', provider: 'http', status: 'healthy', value: '184 ms', collectedAt: hoursAgo(3) },
     { label: 'Resend Domain Verified', provider: 'resend', status: 'warning', value: '0', collectedAt: hoursAgo(3) },
   ],
   collectorErrors: [],
   history: demoHistory(184),
-};
+});
 
-const todoApp: ProjectStatus = {
+const todoApp = (): ProjectStatus => ({
   slug: 'todo_app',
   name: 'Todo App',
   publicUrl: 'https://todo.example.dev',
@@ -192,11 +324,19 @@ const todoApp: ProjectStatus = {
       freshness: 'fresh',
     },
     {
+      provider: 'github',
+      label: providerLabel('github'),
+      status: 'warning',
+      detail: 'CI failed on main.',
+      lastSync: hoursAgo(3),
+      freshness: 'fresh',
+    },
+    {
       provider: 'http',
-      label: 'HTTP Health',
+      label: providerLabel('http'),
       status: 'healthy',
-      detail: 'Public URL returned 200 in 231 ms.',
-      lastSync: hoursAgo(1),
+      detail: '200 in 231 ms',
+      lastSync: hoursAgo(3),
       freshness: 'fresh',
     },
   ],
@@ -219,13 +359,13 @@ const todoApp: ProjectStatus = {
   recentSnapshots: [
     { label: 'Deploy status', provider: 'amplify', status: 'healthy', value: 'SUCCEED (build #98)', collectedAt: hoursAgo(3) },
     { label: 'Aggregate rows', provider: 'supabase', status: 'healthy', value: '1,284 records', collectedAt: hoursAgo(3) },
-    { label: 'HTTP latency', provider: 'http', status: 'healthy', value: '231 ms', collectedAt: hoursAgo(1) },
+    { label: 'HTTP latency', provider: 'http', status: 'healthy', value: '231 ms', collectedAt: hoursAgo(3) },
   ],
   collectorErrors: [],
-  history: demoHistory(231, { degradedDay: 12 }),
-};
+  history: demoHistory(231, { degraded: 12 }),
+});
 
-const recipeBox: ProjectStatus = {
+const recipeBox = (): ProjectStatus => ({
   slug: 'recipe_box',
   name: 'Recipe Box',
   publicUrl: 'https://recipes.example.dev',
@@ -250,11 +390,19 @@ const recipeBox: ProjectStatus = {
       freshness: 'fresh',
     },
     {
+      provider: 'github',
+      label: providerLabel('github'),
+      status: 'healthy',
+      detail: 'CI passing on main.',
+      lastSync: hoursAgo(3),
+      freshness: 'fresh',
+    },
+    {
       provider: 'http',
-      label: 'HTTP Health',
+      label: providerLabel('http'),
       status: 'warning',
-      detail: 'Public URL returned 200 in 1,940 ms (slow response).',
-      lastSync: hoursAgo(1),
+      detail: '403 in 640 ms',
+      lastSync: hoursAgo(3),
       freshness: 'fresh',
     },
   ],
@@ -276,13 +424,13 @@ const recipeBox: ProjectStatus = {
   ],
   recentSnapshots: [
     { label: 'Deploy status', provider: 'amplify', status: 'healthy', value: 'SUCCEED (build #61)', collectedAt: hoursAgo(3) },
-    { label: 'HTTP latency', provider: 'http', status: 'warning', value: '1,940 ms', collectedAt: hoursAgo(1) },
+    { label: 'HTTP latency', provider: 'http', status: 'warning', value: '640 ms', collectedAt: hoursAgo(3) },
   ],
-  collectorErrors: [{ provider: 'http', message: 'Response time exceeded the 1,500 ms warning threshold.', occurredAt: hoursAgo(1) }],
-  history: demoHistory(640, { degradedDay: 29 }),
-};
+  collectorErrors: [],
+  history: demoHistory(640, { down: 5, warning: 29 }),
+});
 
-const statusHub: ProjectStatus = {
+const statusHub = (): ProjectStatus => ({
   slug: 'status_hub',
   name: 'Status Hub',
   publicUrl: 'https://status.example.dev',
@@ -308,7 +456,7 @@ const statusHub: ProjectStatus = {
     },
     {
       provider: 'github',
-      label: 'GitHub Actions',
+      label: providerLabel('github'),
       status: 'healthy',
       detail: 'Scheduled collector workflow passing on main.',
       lastSync: hoursAgo(3),
@@ -316,10 +464,10 @@ const statusHub: ProjectStatus = {
     },
     {
       provider: 'http',
-      label: 'HTTP Health',
+      label: providerLabel('http'),
       status: 'healthy',
-      detail: 'Public URL returned 200 in 152 ms.',
-      lastSync: hoursAgo(1),
+      detail: '200 in 152 ms',
+      lastSync: hoursAgo(3),
       freshness: 'fresh',
     },
   ],
@@ -342,280 +490,179 @@ const statusHub: ProjectStatus = {
   recentSnapshots: [
     { label: 'Deploy status', provider: 'amplify', status: 'healthy', value: 'SUCCEED (build #142)', collectedAt: hoursAgo(3) },
     { label: 'Collector workflow', provider: 'github', status: 'healthy', value: 'success (daily cron)', collectedAt: hoursAgo(3) },
-    { label: 'HTTP latency', provider: 'http', status: 'healthy', value: '152 ms', collectedAt: hoursAgo(1) },
+    { label: 'HTTP latency', provider: 'http', status: 'healthy', value: '152 ms', collectedAt: hoursAgo(3) },
   ],
   collectorErrors: [],
-  history: demoHistory(152, { gapDay: 18 }),
-};
+  history: demoHistory(152, { gap: 18 }),
+});
 
-export const demoDashboardData: DashboardData = {
-  projects: [recipeBox, acmeSite, statusHub, todoApp],
-  domains: [
-    {
-      domain: 'example.dev',
-      allocated: false,
-      collectionFailed: false,
-      status: 'healthy',
-      zoneStatus: 'active',
-      registrar: 'Cloudflare',
-      expiresAt: daysFromNow(284),
-      expirationDays: 284,
-      autoRenew: true,
-      locked: true,
-      dnsRecordCount: 9,
-      proxiedRecordCount: 6,
-      mxRecordCount: 2,
-      apexRecordPresent: true,
-      wwwRecordPresent: true,
-      lastSync: hoursAgo(3),
-      dnsRecords: [
-        { type: 'A', name: 'example.dev', proxied: true },
-        { type: 'CNAME', name: 'www.example.dev', proxied: true },
-        { type: 'CNAME', name: 'acme.example.dev', proxied: true },
-        { type: 'CNAME', name: 'todo.example.dev', proxied: true },
-        { type: 'CNAME', name: 'recipes.example.dev', proxied: true },
-        { type: 'CNAME', name: 'status.example.dev', proxied: true },
-        { type: 'MX', name: 'example.dev', proxied: false },
-        { type: 'MX', name: 'example.dev', proxied: false },
-        { type: 'TXT', name: 'example.dev', proxied: false },
-      ],
-    },
-    {
-      domain: 'example-labs.com',
-      allocated: false,
-      collectionFailed: false,
-      status: 'warning',
-      zoneStatus: 'active',
-      registrar: 'GoDaddy',
-      expiresAt: daysFromNow(24),
-      expirationDays: 24,
-      autoRenew: false,
-      locked: true,
-      dnsRecordCount: 4,
-      proxiedRecordCount: 2,
-      mxRecordCount: 0,
-      apexRecordPresent: true,
-      wwwRecordPresent: false,
-      lastSync: hoursAgo(3),
-      dnsRecords: [
-        { type: 'A', name: 'example-labs.com', proxied: true },
-        { type: 'CNAME', name: 'app.example-labs.com', proxied: true },
-        { type: 'TXT', name: 'example-labs.com', proxied: false },
-        { type: 'TXT', name: '_dmarc.example-labs.com', proxied: false },
-      ],
-    },
-  ],
-  // Account-level, never per project. OpenAI bills a line per model and direction, which is what
-  // the real cost API returns; the total across them matches openAiUsage.spendUsd.
-  costs: [
-    { provider: 'amplify', serviceName: 'AWS Amplify hosting', monthToDateUsd: 3.83 * monthProgress },
-    { provider: 'openai', serviceName: 'gpt-4o-mini-2026-02-11, input', monthToDateUsd: 2.1 * monthProgress },
-    { provider: 'openai', serviceName: 'gpt-4o-mini-2026-02-11, output', monthToDateUsd: 1.05 * monthProgress },
-    { provider: 'aws', serviceName: 'Route 53 hosted zones', monthToDateUsd: 1.0 * monthProgress },
-    { provider: 'openai', serviceName: 'gpt-4o-2026-01-24, input', monthToDateUsd: 0.86 * monthProgress },
-    { provider: 'openai', serviceName: 'gpt-4o-2026-01-24, output', monthToDateUsd: 0.44 * monthProgress },
-    { provider: 'aws', serviceName: 'Tax', monthToDateUsd: 0.38 * monthProgress },
-    { provider: 'openai', serviceName: 'o4-mini-2026-03-17, input', monthToDateUsd: 0.28 * monthProgress },
-    { provider: 'openai', serviceName: 'o4-mini-2026-03-17, output', monthToDateUsd: 0.14 * monthProgress },
-    // Kept at zero on purpose: a cost line with nothing billed must not pad the table.
-    { provider: 'resend', serviceName: 'Resend email', monthToDateUsd: 0 },
-  ],
-  collectorRuns: [
-    {
-      provider: 'aws',
-      providerLabel: 'AWS',
-      status: 'success',
-      summary: 'Amplify apps, Cost Explorer, and Route 53 collected for 4 projects.',
-      errorMessage: null,
-      startedAt: hoursAgo(3),
-      finishedAt: hoursAgo(3),
-      lastSyncedAt: hoursAgo(3),
-      durationMs: 8421,
-      affectedProjects: [],
-    },
-    {
-      provider: 'supabase',
-      providerLabel: 'Supabase',
-      status: 'success',
-      summary: 'Health and aggregate metrics collected for 4 databases.',
-      errorMessage: null,
-      startedAt: hoursAgo(3),
-      finishedAt: hoursAgo(3),
-      lastSyncedAt: hoursAgo(3),
-      durationMs: 3106,
-      affectedProjects: [],
-    },
-    {
-      provider: 'cloudflare',
-      providerLabel: 'Cloudflare',
-      status: 'success',
-      summary: 'Zone status and DNS records collected for 2 domains.',
-      errorMessage: null,
-      startedAt: hoursAgo(3),
-      finishedAt: hoursAgo(3),
-      lastSyncedAt: hoursAgo(3),
-      durationMs: 1874,
-      affectedProjects: [],
-    },
-    {
-      provider: 'openai',
-      providerLabel: 'OpenAI',
-      status: 'success',
-      summary: 'Usage and cost roll-ups collected for 3 API keys.',
-      errorMessage: null,
-      startedAt: hoursAgo(3),
-      finishedAt: hoursAgo(3),
-      lastSyncedAt: hoursAgo(3),
-      durationMs: 2492,
-      affectedProjects: [],
-    },
-    {
-      provider: 'github',
-      providerLabel: 'GitHub Actions',
-      status: 'success',
-      summary: 'Workflow runs and runtime minutes collected for 4 repositories.',
-      errorMessage: null,
-      startedAt: hoursAgo(3),
-      finishedAt: hoursAgo(3),
-      lastSyncedAt: hoursAgo(3),
-      durationMs: 4230,
-      affectedProjects: [],
-    },
-    {
-      provider: 'http',
-      providerLabel: 'HTTP Health',
-      status: 'partial_success',
-      summary: 'Probed 4 public URLs.',
-      errorMessage: 'Recipe Box responded in 1,940 ms (above the warning threshold).',
-      startedAt: hoursAgo(1),
-      finishedAt: hoursAgo(1),
-      lastSyncedAt: hoursAgo(1),
-      durationMs: 5308,
-      affectedProjects: ['recipe_box'],
-    },
-    {
-      provider: 'resend',
-      providerLabel: 'Resend',
-      status: 'success',
-      summary: '1/1 Resend domains collected.',
-      errorMessage: null,
-      startedAt: hoursAgo(3),
-      finishedAt: hoursAgo(3),
-      lastSyncedAt: hoursAgo(3),
-      durationMs: 962,
-      affectedProjects: [],
-    },
-  ],
-  openAiUsage: {
-    totalTokens: 1_284_720,
-    cachedInputTokens: 312_400,
-    requests: 1_842,
-    spendUsd: 4.87 * monthProgress,
-    lastMonthTokens: 1_220_480,
-    lastMonthSpendUsd: 4.63,
-    lastSync: hoursAgo(3),
-    rows: [
-      {
-        apiKeyLabel: 'acme-site-prod',
-        model: 'gpt-4o-mini',
-        inputTokens: 486_210,
-        outputTokens: 118_390,
-        cachedInputTokens: 204_800,
-        requests: 1_012,
-      },
-      {
-        apiKeyLabel: 'acme-site-prod',
-        model: 'gpt-4o',
-        inputTokens: 96_480,
-        outputTokens: 31_240,
-        cachedInputTokens: 41_600,
-        requests: 214,
-      },
-      {
-        apiKeyLabel: 'todo-app-prod',
-        model: 'gpt-4o-mini',
-        inputTokens: 301_150,
-        outputTokens: 84_050,
-        cachedInputTokens: 66_000,
-        requests: 486,
-      },
-      { apiKeyLabel: 'experiments', model: 'o4-mini', inputTokens: 121_900, outputTokens: 45_300, cachedInputTokens: 0, requests: 130 },
-    ],
-  },
-  githubActionsUsage: {
-    runtimeMinutes: 96.4,
-    recentRuns: 58,
-    recentFailures: 2,
-    lastSync: hoursAgo(3),
-    rows: [
-      {
-        projectSlug: 'acme_site',
-        projectName: 'Acme Site',
-        repository: 'acme-labs/acme-site',
-        latestRun: 'CI on main - success',
-        recentRuns: 18,
-        recentFailures: 0,
-        scheduledRuns: 0,
-        scheduledFailures: 0,
-        durationSeconds: 1_240,
-        runtimeMinutes: 27.8,
-        lastSync: hoursAgo(3),
-        status: 'healthy',
-      },
-      {
-        projectSlug: 'todo_app',
-        projectName: 'Todo App',
-        repository: 'acme-labs/todo-app',
-        latestRun: 'CI on main - success',
-        recentRuns: 12,
-        recentFailures: 1,
-        scheduledRuns: 0,
-        scheduledFailures: 0,
-        durationSeconds: 980,
-        runtimeMinutes: 19.6,
-        lastSync: hoursAgo(3),
-        status: 'warning',
-      },
-      {
-        projectSlug: 'recipe_box',
-        projectName: 'Recipe Box',
-        repository: 'acme-labs/recipe-box',
-        latestRun: 'CI on main - success',
-        recentRuns: 8,
-        recentFailures: 0,
-        scheduledRuns: 0,
-        scheduledFailures: 0,
-        durationSeconds: 610,
-        runtimeMinutes: 11.2,
-        lastSync: hoursAgo(3),
-        status: 'healthy',
-      },
-      {
-        projectSlug: 'status_hub',
-        projectName: 'Status Hub',
-        repository: 'acme-labs/status-hub',
-        latestRun: 'Collect status - success (scheduled)',
-        recentRuns: 20,
-        recentFailures: 1,
-        scheduledRuns: 14,
-        scheduledFailures: 1,
-        durationSeconds: 1_710,
-        runtimeMinutes: 37.8,
-        lastSync: hoursAgo(3),
-        status: 'healthy',
-      },
-    ],
-  },
-  lastMonthCostUsd: 9.68,
-  periodMetrics: [
-    ...demoPeriodMetrics('cost_usd', 'aws', demoDaily(5.21, 11)),
+/** Built on each load, since every date and month-to-date figure counts from now. */
+export function demoDashboardData(): DashboardData {
+  const acme = acmeSite();
+  const todo = todoApp();
+  const recipe = recipeBox();
+  const hub = statusHub();
+  const spend = [
+    ...demoPeriodMetrics('cost_usd', 'aws', demoDaily(11.61, 11)),
     ...demoPeriodMetrics('cost_usd', 'openai', demoDaily(4.87, 23)),
-    ...demoPeriodMetrics('openai_tokens', 'openai', (index) => Math.round(demoDaily(1_284_720, 41)(index))),
-    ...demoPeriodMetrics('openai_requests', 'openai', (index) => Math.round(demoDaily(1_842, 43)(index))),
-    ...demoPeriodMetrics('github_actions_minutes', 'github', demoDaily(96, 17)),
-    ...demoUptime('acme_site', [131]),
-    ...demoUptime('todo_app', [88, 89, 240]),
-    ...demoUptime('recipe_box', [52, 173, 174, 175, 301, 366]),
-    ...demoUptime('status_hub', []),
-  ],
-};
+  ];
+  const tokens = demoPeriodMetrics('openai_tokens', 'openai', (index) => Math.round(demoDaily(1_284_720, 41)(index)));
+  const requests = demoPeriodMetrics('openai_requests', 'openai', (index) => Math.round(demoDaily(1_842, 43)(index)));
+  const usageRows = demoUsageRows(monthTotal(tokens, 'openai', 'openai_tokens', 0), monthTotal(requests, 'openai', 'openai_requests', 0));
+  const openAiSpend = monthTotal(spend, 'openai', 'cost_usd', 0);
+  const openAiLastMonthSpend = monthTotal(spend, 'openai', 'cost_usd', -1);
+  const workflows = [
+    demoWorkflow('todo_app', 'Todo App', 'CI: failure on main', {
+      recentRuns: 12,
+      recentFailures: 3,
+      scheduledRuns: 0,
+      scheduledFailures: 0,
+      durationSeconds: 980,
+      status: 'warning',
+    }),
+    demoWorkflow('status_hub', 'Status Hub', 'Collect status: success on main', {
+      recentRuns: 20,
+      recentFailures: 1,
+      scheduledRuns: 14,
+      scheduledFailures: 1,
+      durationSeconds: 1_710,
+      status: 'healthy',
+    }),
+    demoWorkflow('acme_site', 'Acme Site', 'CI: success on main', {
+      recentRuns: 18,
+      recentFailures: 0,
+      scheduledRuns: 0,
+      scheduledFailures: 0,
+      durationSeconds: 1_240,
+      status: 'healthy',
+    }),
+    demoWorkflow('recipe_box', 'Recipe Box', 'CI: success on main', {
+      recentRuns: 8,
+      recentFailures: 0,
+      scheduledRuns: 0,
+      scheduledFailures: 0,
+      durationSeconds: 610,
+      status: 'healthy',
+    }),
+  ];
+  const sum = (value: (row: GitHubActionsUsageRow) => number | null) => workflows.reduce((total, row) => total + (value(row) ?? 0), 0);
+
+  return {
+    projects: [recipe, acme, hub, todo],
+    domains: [
+      {
+        domain: 'example.dev',
+        allocated: false,
+        collectionFailed: false,
+        status: 'healthy',
+        zoneStatus: 'active',
+        registrar: 'Cloudflare',
+        expiresAt: daysFromNow(284),
+        expirationDays: 284,
+        autoRenew: true,
+        locked: true,
+        dnsRecordCount: 9,
+        proxiedRecordCount: 6,
+        mxRecordCount: 2,
+        apexRecordPresent: true,
+        wwwRecordPresent: true,
+        lastSync: hoursAgo(3),
+        dnsRecords: [
+          { type: 'A', name: 'example.dev', proxied: true },
+          { type: 'CNAME', name: 'www.example.dev', proxied: true },
+          { type: 'CNAME', name: 'acme.example.dev', proxied: true },
+          { type: 'CNAME', name: 'todo.example.dev', proxied: true },
+          { type: 'CNAME', name: 'recipes.example.dev', proxied: true },
+          { type: 'CNAME', name: 'status.example.dev', proxied: true },
+          { type: 'MX', name: 'example.dev', proxied: false },
+          { type: 'MX', name: 'example.dev', proxied: false },
+          { type: 'TXT', name: 'example.dev', proxied: false },
+        ],
+      },
+      {
+        domain: 'example-labs.com',
+        allocated: false,
+        collectionFailed: false,
+        status: 'warning',
+        zoneStatus: 'active',
+        registrar: 'GoDaddy',
+        expiresAt: daysFromNow(24),
+        expirationDays: 24,
+        autoRenew: false,
+        locked: true,
+        dnsRecordCount: 4,
+        proxiedRecordCount: 2,
+        mxRecordCount: 0,
+        apexRecordPresent: true,
+        wwwRecordPresent: false,
+        lastSync: hoursAgo(3),
+        dnsRecords: [
+          { type: 'A', name: 'example-labs.com', proxied: true },
+          { type: 'CNAME', name: 'app.example-labs.com', proxied: true },
+          { type: 'TXT', name: 'example-labs.com', proxied: false },
+          { type: 'TXT', name: '_dmarc.example-labs.com', proxied: false },
+        ],
+      },
+    ],
+    // Account-level, never per project. OpenAI bills a line per model and direction, which is what
+    // the real cost API returns.
+    costs: [
+      ...demoCosts('aws', monthTotal(spend, 'aws', 'cost_usd', 0), [
+        ['Amazon EC2', 6.4],
+        ['AWS Amplify', 3.83],
+        ['Amazon Route 53', 1],
+        ['Tax', 0.38],
+        // At zero on purpose: a cost line with nothing billed must not pad the table.
+        ['AWS Key Management Service', 0],
+      ]),
+      ...demoCosts('openai', openAiSpend, [
+        ['gpt-4o-mini-2026-02-11, input', 2.1],
+        ['gpt-4o-mini-2026-02-11, output', 1.05],
+        ['gpt-4o-2026-01-24, input', 0.86],
+        ['gpt-4o-2026-01-24, output', 0.44],
+        ['o4-mini-2026-03-17, input', 0.28],
+        ['o4-mini-2026-03-17, output', 0.14],
+      ]),
+    ],
+    collectorRuns: [
+      demoRun('http', 5_308, '3/4 HTTP health checks passed.', {
+        status: 'partial_success',
+      }),
+      demoRun('amplify', 2_215, '4/4 Amplify targets collected.'),
+      demoRun('aws', 8_421, '5 current AWS cost rows, 5 last-month rows collected.'),
+      demoRun('supabase', 3_106, 'Supabase project health check passed.'),
+      demoRun('resend', 962, '1/1 Resend domains collected.', { status: 'partial_success' }),
+      demoRun('cloudflare', 1_874, '2/2 Cloudflare domains collected.', { status: 'partial_success' }),
+      demoRun('openai', 2_492, 'OpenAI usage and costs collected for 3 API keys.'),
+      demoRun('github', 4_230, '4/4 GitHub Actions repositories collected.', { status: 'partial_success' }),
+    ],
+    openAiUsage: {
+      totalTokens: monthTotal(tokens, 'openai', 'openai_tokens', 0),
+      cachedInputTokens: usageRows.reduce((total, row) => total + row.cachedInputTokens, 0),
+      requests: monthTotal(requests, 'openai', 'openai_requests', 0),
+      spendUsd: openAiSpend,
+      lastMonthTokens: monthTotal(tokens, 'openai', 'openai_tokens', -1),
+      lastMonthSpendUsd: openAiLastMonthSpend,
+      lastSync: hoursAgo(3),
+      rows: usageRows,
+    },
+    githubActionsUsage: {
+      runtimeMinutes: sum((row) => row.runtimeMinutes),
+      recentRuns: sum((row) => row.recentRuns),
+      recentFailures: sum((row) => row.recentFailures),
+      lastSync: hoursAgo(3),
+      rows: workflows,
+    },
+    lastMonthCostUsd: monthTotal(spend, 'aws', 'cost_usd', -1) + openAiLastMonthSpend,
+    periodMetrics: [
+      ...spend,
+      ...tokens,
+      ...requests,
+      ...demoPeriodMetrics('github_actions_minutes', 'github', demoDaily(76, 17)),
+      ...demoUptime(acme, [131]),
+      ...demoUptime(todo, [88, 89, 240]),
+      ...demoUptime(recipe, [52, 173, 174, 175, 301, 366]),
+      ...demoUptime(hub, []),
+    ],
+  };
+}

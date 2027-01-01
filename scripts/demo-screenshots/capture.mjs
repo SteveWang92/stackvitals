@@ -72,6 +72,22 @@ function startDevServer() {
   });
 }
 
+/** Sets the page's clock to the latest 24th, since early in a month the month-to-date figures are near zero. */
+function pinLateInMonth() {
+  const now = new Date();
+  const pinned = new Date(now.getFullYear(), now.getMonth() - (now.getDate() < 24 ? 1 : 0), 24, 12).getTime();
+
+  window.Date = class extends Date {
+    constructor(...args) {
+      super(...(args.length === 0 ? [pinned] : args));
+    }
+
+    static now() {
+      return pinned;
+    }
+  };
+}
+
 async function captureScreenshots() {
   const browser = await puppeteer.launch({
     executablePath: findBrowserExecutable(),
@@ -83,6 +99,7 @@ async function captureScreenshots() {
   try {
     const page = await browser.newPage();
 
+    await page.evaluateOnNewDocument(pinLateInMonth);
     await page.goto(baseUrl, { waitUntil: 'load' });
     await page.waitForFunction(() => document.body.innerText.includes('Recipe Box'), { timeout: 15_000 });
     await new Promise((resolve) => setTimeout(resolve, 500));

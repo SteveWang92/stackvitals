@@ -24,21 +24,18 @@
 
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
+import { jitter, splitWhole } from '../src/data/demoFigures.ts';
 
 const DEMO_SEED_TAG = 'demo';
 const HISTORY_DAYS = 30;
 const COLLECTION_DAYS = 3;
+/** What the http adapter records for a connection that timed out: no status, and the time it waited. */
+const HTTP_TIMEOUT_MS = 10_000;
+const HTTP_TIMEOUT_MESSAGE = 'fetch failed: Connect Timeout Error';
 /** Past the 12 months the monthly chart shows, so the yearly chart has a second bar. */
 const DAILY_METRIC_DAYS = 400;
 /** Days back from today that no collector run covered, so the charts have an empty period to render. */
 const DAILY_METRIC_GAP = { from: 60, to: 73 };
-
-/** Deterministic pseudo-jitter — the same day always seeds the same numbers. */
-function jitter(index, seed) {
-  const value = Math.sin(index * 12.9898 + seed * 78.233) * 43758.5453;
-
-  return value - Math.floor(value);
-}
 
 function isoAt(now, dayOffset, hour, minute = 0) {
   const day = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - dayOffset);
@@ -84,7 +81,7 @@ const PROJECTS = [
     publicUrl: 'https://recipes.example.dev',
     sortOrder: 3,
     latencyMs: 640,
-    // Today is a warning (slow but up), and day 5 was a full outage.
+    // Today answers with a warning status, and day 5 was a full outage.
     history: { degradedDays: [26, 29], downDays: [5] },
     repository: 'acme-labs/recipe-box',
   },
@@ -213,16 +210,17 @@ const DOMAINS = [
  */
 const COSTS = [
   { provider: 'aws', serviceName: 'Amazon EC2', amountUsd: 6.4 },
-  { provider: 'amplify', serviceName: 'AWS Amplify hosting', amountUsd: 3.83 },
+  { provider: 'aws', serviceName: 'AWS Amplify', amountUsd: 3.83 },
   { provider: 'openai', serviceName: 'gpt-4o-mini-2026-02-11, input', amountUsd: 2.1 },
   { provider: 'openai', serviceName: 'gpt-4o-mini-2026-02-11, output', amountUsd: 1.05 },
-  { provider: 'aws', serviceName: 'Route 53 hosted zones', amountUsd: 1.0 },
+  { provider: 'aws', serviceName: 'Amazon Route 53', amountUsd: 1.0 },
   { provider: 'openai', serviceName: 'gpt-4o-2026-01-24, input', amountUsd: 0.86 },
   { provider: 'openai', serviceName: 'gpt-4o-2026-01-24, output', amountUsd: 0.44 },
   { provider: 'aws', serviceName: 'Tax', amountUsd: 0.38 },
   { provider: 'openai', serviceName: 'o4-mini-2026-03-17, input', amountUsd: 0.28 },
   { provider: 'openai', serviceName: 'o4-mini-2026-03-17, output', amountUsd: 0.14 },
-  { provider: 'resend', serviceName: 'Resend email', amountUsd: 0.12 },
+  // Nothing billed, so it must not appear in the table.
+  { provider: 'aws', serviceName: 'AWS Key Management Service', amountUsd: 0 },
 ];
 
 // --- Row builders ------------------------------------------------------------
@@ -264,10 +262,12 @@ function healthCheckRows(project, projectId, now) {
     }
 
     const dayOffset = HISTORY_DAYS - 1 - index;
+    // Today's second probe is the latest reading, so it cannot wait for its usual hour.
+    const secondHour = dayOffset === 0 ? Math.min(16, now.getUTCHours()) : 16;
 
     for (const [probe, hour] of [
-      [0, 4],
-      [1, 16],
+      [0, Math.min(4, secondHour)],
+      [1, secondHour],
     ]) {
       // On a degraded day only the second probe is unhappy, so the day has a mixed sample.
       const unhappy = state === 'down' || (state === 'degraded' && probe === 1);
@@ -279,10 +279,10 @@ function healthCheckRows(project, projectId, now) {
         project_id: projectId,
         url: project.publicUrl,
         status: failed ? 'failed' : warning ? 'warning' : 'healthy',
-        http_status: failed ? 503 : 200,
-        response_time_ms: failed ? null : Math.round(project.latencyMs * (warning ? spread * 3.1 : spread)),
-        error_message: failed ? 'Connection timed out after 10000 ms' : null,
-        checked_at: isoAt(now, dayOffset, hour, 7),
+        http_status: failed ? null : warning ? 403 : 200,
+        response_time_ms: failed ? HTTP_TIMEOUT_MS : Math.round(project.latencyMs * spread),
+        error_message: failed ? HTTP_TIMEOUT_MESSAGE : null,
+        checked_at: isoAt(now, dayOffset, hour, probe),
       });
     }
   }
@@ -373,7 +373,7 @@ function projectMetricRows(project, projectId, now, dayOffset) {
         projectId,
         'http',
         'http_response_time_ms',
-        failed ? null : Math.round(project.latencyMs * (warning ? 3.1 : 1)),
+        failed ? HTTP_TIMEOUT_MS : project.latencyMs,
         failed ? 'failed' : warning ? 'warning' : 'healthy',
         { url: project.publicUrl },
         at,
@@ -416,9 +416,9 @@ function githubMetricRows(project, projectId, at, dayOffset) {
 
   const rows = [
     metric(projectId, 'github', 'github_actions_recent_run_count', profile.runs - dayOffset, 'healthy', shared, at),
-    metric(projectId, 'github', 'github_actions_recent_failure_count', profile.failures, failed ? 'failed' : 'healthy', shared, at),
+    metric(projectId, 'github', 'github_actions_recent_failure_count', profile.failures, failed ? 'warning' : 'healthy', shared, at),
     metric(projectId, 'github', 'github_actions_recent_duration_seconds', profile.seconds, 'healthy', shared, at),
-    metric(projectId, 'github', 'github_actions_latest_run_status', 1, failed ? 'failed' : 'healthy', latestRun, at),
+    metric(projectId, 'github', 'github_actions_latest_run_status', 1, failed ? 'warning' : 'healthy', latestRun, at),
     metric(projectId, 'github', 'github_actions_scheduled_run_count', profile.scheduled, 'healthy', shared, at),
     metric(projectId, 'github', 'github_actions_scheduled_failure_count', profile.scheduledFailures, 'healthy', shared, at),
   ];
@@ -441,28 +441,63 @@ function githubMetricRows(project, projectId, at, dayOffset) {
   return rows;
 }
 
-/** Account-level OpenAI usage: project_id null, one set of rows per collection day. */
-function openAiMetricRows(now, dayOffset) {
+/** What the daily rows add up to for an account-level metric, from `start` up to but excluding `end`. */
+function dailyTotal(dailyMetrics, provider, metricKey, start, end) {
+  return dailyMetrics
+    .filter((row) => row.provider === provider && row.metric_key === metricKey && row.day >= start && row.day < end)
+    .reduce((total, row) => total + row.value, 0);
+}
+
+function monthStartKey(now, monthOffset) {
+  return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + monthOffset, 1)).toISOString().slice(0, 10);
+}
+
+/**
+ * Account-level OpenAI usage: project_id null, one set of rows per collection day. Every figure is
+ * the month to date on that day, added up from the daily rows the charts read.
+ */
+function openAiMetricRows(now, dayOffset, dailyMetrics) {
   const at = collectedAt(now, dayOffset);
-  const decay = 1 - dayOffset * 0.035;
-  const rows = [];
-
-  for (const usage of OPENAI_USAGE) {
+  const collectedOn = new Date(at);
+  const total = (metricKey, start, end) => dailyTotal(dailyMetrics, 'openai', metricKey, start, end);
+  const monthStart = monthStartKey(collectedOn, 0);
+  const lastMonthStart = monthStartKey(collectedOn, -1);
+  const end = dayKey(now, dayOffset - 1);
+  const tokenParts = splitWhole(
+    total('openai_tokens', monthStart, end),
+    OPENAI_USAGE.flatMap((usage) => [usage.inputTokens, usage.outputTokens]),
+  );
+  const requestParts = splitWhole(
+    total('openai_requests', monthStart, end),
+    OPENAI_USAGE.map((usage) => usage.requests),
+  );
+  const rows = OPENAI_USAGE.flatMap((usage, index) => {
     const shared = { apiKeyId: usage.apiKeyId, apiKeyLabel: usage.apiKeyLabel, model: usage.model, period: 'current_month' };
+    const inputTokens = tokenParts[index * 2];
+    const cachedInputTokens = Math.round((inputTokens * usage.cachedInputTokens) / usage.inputTokens);
 
-    rows.push(
-      metric(null, 'openai', 'openai_input_tokens', Math.round(usage.inputTokens * decay), 'healthy', shared, at),
-      metric(null, 'openai', 'openai_output_tokens', Math.round(usage.outputTokens * decay), 'healthy', shared, at),
-      metric(null, 'openai', 'openai_cached_input_tokens', Math.round(usage.cachedInputTokens * decay), 'healthy', shared, at),
-      metric(null, 'openai', 'openai_requests', Math.round(usage.requests * decay), 'healthy', shared, at),
-    );
-  }
+    return [
+      metric(null, 'openai', 'openai_input_tokens', inputTokens, 'healthy', shared, at),
+      metric(null, 'openai', 'openai_output_tokens', tokenParts[index * 2 + 1], 'healthy', shared, at),
+      metric(null, 'openai', 'openai_cached_input_tokens', cachedInputTokens, 'healthy', shared, at),
+      metric(null, 'openai', 'openai_requests', requestParts[index], 'healthy', shared, at),
+    ];
+  });
+  const spend = (start, periodEnd) => Number(total('cost_usd', start, periodEnd).toFixed(4));
 
   return [
     ...rows,
-    metric(null, 'openai', 'openai_spend_usd', Number((4.87 * decay).toFixed(2)), 'healthy', { period: 'current_month' }, at),
-    metric(null, 'openai', 'openai_last_month_tokens', 1_220_480, 'healthy', { period: 'last_month' }, at),
-    metric(null, 'openai', 'openai_last_month_spend_usd', 4.63, 'healthy', { period: 'last_month' }, at),
+    metric(null, 'openai', 'openai_spend_usd', spend(monthStart, end), 'healthy', { period: 'current_month' }, at),
+    metric(
+      null,
+      'openai',
+      'openai_last_month_tokens',
+      total('openai_tokens', lastMonthStart, monthStart),
+      'healthy',
+      { period: 'last_month' },
+      at,
+    ),
+    metric(null, 'openai', 'openai_last_month_spend_usd', spend(lastMonthStart, monthStart), 'healthy', { period: 'last_month' }, at),
   ];
 }
 
@@ -639,22 +674,28 @@ function domainResourceRows(now) {
 
 /**
  * Cumulative month-to-date rows: `amount_usd` is the running total for the period, so the series
- * climbs and the latest row per key is the current MTD figure. Also emits last month's closing
+ * climbs and the latest row per key is the current MTD figure. Each provider's lines add up to its
+ * daily spend, so the table agrees with the Spend chart. Also emits last month's closing
  * totals, which is what the "vs last month" comparison reads.
  */
-function costRows(now) {
-  const monthStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1)).toISOString().slice(0, 10);
-  const lastMonthStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 1, 1)).toISOString().slice(0, 10);
+function costRows(now, dailyMetrics) {
+  const monthStart = monthStartKey(now, 0);
+  const lastMonthStart = monthStartKey(now, -1);
   const dayOfMonth = now.getUTCDate();
   const days = Math.min(COLLECTION_DAYS, dayOfMonth);
   const rows = [];
+  const amountUsd = (cost, start, end) => {
+    const spent = dailyTotal(dailyMetrics, cost.provider, 'cost_usd', start, end);
+    const billed = COSTS.filter((line) => line.provider === cost.provider).reduce((total, line) => total + line.amountUsd, 0);
+
+    return Number(((spent * cost.amountUsd) / billed).toFixed(4));
+  };
 
   for (let step = 0; step < days; step += 1) {
     const dayOffset = days - 1 - step;
     // Exclusive, as the collectors write it.
     const periodEnd = dayKey(now, dayOffset - 1);
     const at = collectedAt(now, dayOffset);
-    const progress = (dayOfMonth - dayOffset) / 30;
 
     for (const cost of COSTS) {
       rows.push({
@@ -663,14 +704,12 @@ function costRows(now) {
         service_name: cost.serviceName,
         period_start: monthStart,
         period_end: periodEnd,
-        amount_usd: Number((cost.amountUsd * progress).toFixed(4)),
+        amount_usd: amountUsd(cost, monthStart, periodEnd),
         metadata: { seed: DEMO_SEED_TAG },
         collected_at: at,
       });
     }
   }
-
-  const lastMonthEnd = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1)).toISOString().slice(0, 10);
 
   for (const cost of COSTS) {
     rows.push({
@@ -678,10 +717,10 @@ function costRows(now) {
       provider: cost.provider,
       service_name: cost.serviceName,
       period_start: lastMonthStart,
-      period_end: lastMonthEnd,
-      amount_usd: Number((cost.amountUsd * 0.95).toFixed(4)),
+      period_end: monthStart,
+      amount_usd: amountUsd(cost, lastMonthStart, monthStart),
       metadata: { seed: DEMO_SEED_TAG },
-      collected_at: new Date(`${lastMonthEnd}T23:40:00.000Z`).toISOString(),
+      collected_at: new Date(Date.parse(`${monthStart}T00:00:00.000Z`) - 20 * 60_000).toISOString(),
     });
   }
 
@@ -706,7 +745,7 @@ function dailyMetricRows(now, projectIds) {
       rows.push({ day, provider, project_id: projectId, metric_key: metricKey, value: Number(value.toFixed(4)) });
     const uneven = (monthlyTotal, seed) => (monthlyTotal / 30) * growth * (0.5 + jitter(dayOffset, seed));
 
-    add('aws', 'cost_usd', uneven(11.73, 11));
+    add('aws', 'cost_usd', uneven(11.61, 11));
     add('openai', 'cost_usd', uneven(4.87, 23));
     add('openai', 'openai_tokens', Math.round(uneven(1_284_720, 41)));
     add('openai', 'openai_requests', Math.round(uneven(1_842, 43)));
@@ -778,10 +817,7 @@ function collectorRunRows(now) {
         ...(today
           ? {
               status: 'partial_success',
-              errors: [
-                { projectSlug: 'recipe_box', message: 'Responded in 1,984 ms, above the 1,500 ms warning threshold.' },
-                { projectSlug: 'legacy_api', message: 'Connection timed out after 10,000 ms.' },
-              ],
+              errors: [{ projectSlug: 'legacy_api', message: HTTP_TIMEOUT_MESSAGE }],
             }
           : {}),
       }),
@@ -929,6 +965,7 @@ export async function seedDemoData({ apiUrl, serviceKey }, now = new Date()) {
     ...PROJECTS.flatMap((project) => resourceRows(project, projectIds.get(project.slug), now)),
     ...domainResourceRows(now),
   ];
+  const dailyMetrics = dailyMetricRows(now, projectIds);
   const metrics = [];
 
   // Enough days to exercise dedup-to-latest.
@@ -936,7 +973,7 @@ export async function seedDemoData({ apiUrl, serviceKey }, now = new Date()) {
     metrics.push(
       ...PROJECTS.flatMap((project) => projectMetricRows(project, projectIds.get(project.slug), now, dayOffset)),
       ...cloudflareMetricRows(now, dayOffset),
-      ...openAiMetricRows(now, dayOffset),
+      ...openAiMetricRows(now, dayOffset, dailyMetrics),
     );
   }
 
@@ -959,11 +996,11 @@ export async function seedDemoData({ apiUrl, serviceKey }, now = new Date()) {
     resources: await insertAll(request, 'resources', resources, providerIds),
     health_checks: await insertAll(request, 'health_checks', healthChecks, providerIds),
     metric_snapshots: await insertAll(request, 'metric_snapshots', metrics, providerIds),
-    cost_snapshots: await insertAll(request, 'cost_snapshots', costRows(now), providerIds),
+    cost_snapshots: await insertAll(request, 'cost_snapshots', costRows(now, dailyMetrics), providerIds),
     daily_metrics: await insertAll(
       request,
       'daily_metrics?on_conflict=day,provider_id,project_id,metric_key',
-      dailyMetricRows(now, projectIds),
+      dailyMetrics,
       providerIds,
       'resolution=merge-duplicates,return=minimal',
     ),

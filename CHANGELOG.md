@@ -31,6 +31,7 @@ below as its notes.
 
 ### Fixed
 
+- The demo shows the same figures in its cards, tables and charts.
 - Sync times from another year show their year.
 - A failed collector run no longer moves that collector's Last synced time.
 - Collectors and repositories removed from the config leave the dashboard.

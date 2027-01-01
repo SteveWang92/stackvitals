@@ -153,7 +153,7 @@ function DashboardContent({ data }: { data: DashboardData }) {
 
 async function loadData(): Promise<DashboardData> {
   // Outside demo mode AuthGate renders the dashboard only once the client is configured.
-  return isDemoMode ? (await import('./data/demoDashboardData')).demoDashboardData : fetchDashboardData(supabase!);
+  return isDemoMode ? (await import('./data/demoDashboardData')).demoDashboardData() : fetchDashboardData(supabase!);
 }
 
 function Dashboard() {
